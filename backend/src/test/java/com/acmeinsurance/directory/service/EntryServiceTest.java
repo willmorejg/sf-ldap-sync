@@ -97,7 +97,7 @@ class EntryServiceTest {
         assertEquals("Jane Doe", e.getAttributeValue("cn"));
         assertEquals(2, e.getAttributeValues("acmePolicyNumber").length);
         assertTrue(e.hasObjectClass("acmeMemberAccess"));
-        assertEquals("create", audit.recent(null, 10).getFirst().get("action"));
+        assertEquals("create", audit.recent(null, null, null, null, null, 10).getFirst().get("action"));
     }
 
     @Test
@@ -197,7 +197,7 @@ class EntryServiceTest {
         final SearchResultEntry e = dir.get(SF_AGENT);
         assertEquals("TRUE", e.getAttributeValue("pwdReset"));
         assertEquals(temp, e.getAttributeValue("userPassword"));
-        assertFalse(audit.recent(null, 10).toString().contains(temp));
+        assertFalse(audit.recent(null, null, null, null, null, 10).toString().contains(temp));
 
         assertThrows(ApiException.class, () -> entries.lock(session, "agency", Ids.encode(AGENCY)));
     }

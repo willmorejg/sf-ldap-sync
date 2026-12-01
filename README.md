@@ -146,7 +146,12 @@ A web app for maintaining the directory without knowing LDAP, at http://localhos
   connection from `LDAP_URL`, `LDAP_BIND_DN` and `LDAP_BIND_PASSWORD`. Results and the Java code are two tabs
   under the search; Results is shown first, and running a search switches back to it (and scrolls it into view on
   a phone).
-- **Audit log:** who changed what through the app.
+- **Audit log:** who changed what through the app. Filter by free-text search, by who (pick a person from the
+  directory, or type a user name, which also finds people since deleted), by action, and by a From/To date and time
+  range (To includes its whole minute; quick ranges for today, 7 and 30 days). **Export CSV** downloads the rows on
+  screen (at most the newest 1000), with the time in UTC and local time; fields that a spreadsheet would run as a
+  formula are prefixed with `'`. The API is `GET /api/audit?q=&actor=&action=&from=&to=&limit=` (from inclusive, to
+  exclusive, ISO-8601 instants).
 
 Forms are built from the field list of each kind of entry (`backend/.../directory/model/Kinds.java`). DN-valued attributes
 (account and feature grants, an agreement's underwriting company) are picked by name, not typed.
@@ -434,26 +439,26 @@ sf-ldap-sync_directory_1`. The `auth-keys` and `directory-data` volumes carry ov
   - underwriting companies: only companies are accepted, only agreements hold one, svc-auth can read them, and refint follows a company's rename and delete
   - svc-directory: maintains companies and resets passwords (with `pwdReset`), but cannot add OAuth clients or change service accounts; svc-sync cannot create companies
   - the `sync` feature's `run-sync` permission exists
-- **Backend (2026-11-21):** `cd backend && ./gradlew build` (Gradle 9.9.1 wrapper, Groovy DSL, needs JDK 25) runs 98
+- **Backend (2026-11-21):** `cd backend && ./gradlew build` (Gradle 9.9.1 wrapper, Groovy DSL, needs JDK 25) runs 104
   tests against one in-memory directory loaded with the real schema from `openldap/ldif` (ppolicy simulated): the
   sync's `core/` unit tests and its `PersonWriter`, `SalesforceSyncService` and `CsvIntakeService` integration tests;
   the token service (claims per user type, all grants, client authentication, reset and change password); InsureDirectory
-  (entry rules, query validation, sign-in helpers, the HTTP surface without a session); and the sync trigger (401 without
+  (entry rules, query validation, audit log filters, sign-in helpers, the HTTP surface without a session); and the sync trigger (401 without
   a token, 403 without `run-sync`). The image build runs them too, since its context is the repository root.
   `cd frontend && npx ng test` runs the filter and Java code builder tests. The container was run against the live stack: sign-in
   through `/oauth2/authorize`, CRUD, the ownership and CSRF refusals, the query builder, the audit log, and the sync
   trigger with and without the permission, checked with a script and in headless Chrome.
 - **Frontend in the browser (Playwright, 2026-12-01):** two suites in `frontend/e2e/`.
-  - `npm run e2e` (46 tests, no backend needed): the production build in Chromium with the API mocked in the browser
+  - `npm run e2e` (54 tests, no backend needed): the production build in Chromium with the API mocked in the browser
     by a stateful fake (`e2e/support/mock-api.ts`, kinds mirrored from `Kinds.java`). Covers navigation and
     permissions, the sign-in redirect on 401 and sign-out, lists and search, creating, editing (only changed attributes
     are sent), deleting, lock/unlock/reset, the ownership locks on Salesforce/CSV entries, the DN pickers, the account
     tree, the query builder (filters, ldapsearch, URL, the Results/Java tabs with keyboard use, run, saved
-    queries) and the audit log; plus a phone project (menu, no sideways scrolling, results scrolled into view, the
+    queries) and the audit log (filters, the who lookup, CSV export); plus a phone project (menu, no sideways scrolling, results scrolled into view, the
     agency tree scrolling to the column a click filled). CI runs it in `.github/workflows/frontend.yml`.
   - `npm run e2e:live` (5 tests, needs the compose stack): creates a throwaway `uid=e2e.tester` as the rootdn (with
     `pwdReset`, so the forced password change is exercised), signs in through the real login page, checks that a CSV
-    person is read-only, creates/edits/deletes a client and finds it in the audit log, runs a query, signs out, and
+    person is read-only, creates/edits/deletes a client and finds it in the audit log (filtered by who, action and time, and exported), runs a query, signs out, and
     deletes the user. Run it only against a development stack. Reads `LDAP_ADMIN_PASSWORD` from the environment or `.env`.
   - The first run of the mocked suite found a bug, now fixed: typing in a list's search box re-ran the page's effect,
     which cleared the box.

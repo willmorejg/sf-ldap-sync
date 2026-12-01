@@ -140,6 +140,16 @@ export interface AuditRecord {
   details: string | null;
 }
 
+/** Filters of GET /api/audit: from is inclusive and to exclusive, both ISO-8601 instants. */
+export interface AuditFilter {
+  q?: string;
+  actor?: string;
+  action?: string;
+  from?: string;
+  to?: string;
+  limit?: number;
+}
+
 /** Attribute values to write: an empty list removes the attribute. */
 export type AttributeValues = Record<string, string[]>;
 
@@ -216,8 +226,13 @@ export class Api {
     return this.http.delete(`/api/query/saved/${id}`);
   }
 
-  audit(q?: string): Observable<AuditRecord[]> {
-    return this.http.get<AuditRecord[]>('/api/audit', { params: q ? { q } : {} });
+  /** Audit records, newest first, matching every filter given (empty ones are left out). */
+  audit(filter: AuditFilter = {}): Observable<AuditRecord[]> {
+    let params = new HttpParams();
+    for (const [k, v] of Object.entries(filter)) {
+      if (v !== undefined && v !== null && `${v}`.trim() !== '') params = params.set(k, `${v}`.trim());
+    }
+    return this.http.get<AuditRecord[]>('/api/audit', { params });
   }
 
   logout(): Observable<unknown> {

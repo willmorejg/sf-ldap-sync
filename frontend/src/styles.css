@@ -406,3 +406,34 @@ code.big { font-size: 1.3rem; letter-spacing: 0.08em; user-select: all; }
 .signed-out {
   max-width: 420px; margin: 15vh auto; display: grid; gap: 12px; justify-items: start;
 }
+
+/* ---- audit log filters ---------------------------------------------------- */
+
+.audit-filters {
+  display: grid; gap: 12px var(--gap); margin-bottom: var(--gap);
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+.audit-filters > .field { grid-column: span 2; }
+.audit-filters .field .label { font-weight: 600; font-size: 0.9rem; }
+.audit-filters .combo { position: relative; }
+.audit-filters .combo .results {
+  position: absolute; top: calc(100% + 2px); left: 0; right: 0; z-index: 5;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.25);
+}
+.audit-filters .who-option { display: grid; padding: 6px 8px; border-radius: 4px; cursor: pointer; }
+.audit-filters .who-option:hover, .audit-filters .who-option[aria-selected="true"] { background: var(--accent-soft); }
+.audit-filters .presets .segmented { justify-self: start; }
+.audit-filters .presets .segmented button:not(:first-child) { margin-left: -1px; border-radius: 0; }
+.audit-filters .presets .segmented button:last-child { border-radius: 0 6px 6px 0; }
+.audit-filters .form-actions { margin-top: 0; }
+.audit-filters .export { margin-left: 16px; }
+@media (max-width: 1100px) {
+  .audit-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .audit-filters > .field { grid-column: span 1; }
+  .audit-filters > .field:first-child, .audit-filters > .who { grid-column: 1 / -1; }
+}
+@media (max-width: 560px) {
+  .audit-filters { grid-template-columns: minmax(0, 1fr); }
+  .audit-filters .form-actions { grid-auto-flow: row; justify-content: stretch; }
+  .audit-filters .export { margin-left: 0; }
+}

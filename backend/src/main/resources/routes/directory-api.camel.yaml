@@ -222,10 +222,25 @@
     get:
       - id: audit
         path: /audit
-        description: "Changes made through this app, newest first; q filters by actor, DN or action"
+        description: "Changes made through this app, newest first. All filters given must match: q (actor, DN or
+          action, substring), actor (user name), action, and the time range from (inclusive) to (exclusive), both
+          ISO-8601 instants. limit: default 200, at most 1000"
         produces: application/json
         param:
           - name: q
+            type: query
+            required: false
+          - name: actor
+            type: query
+            required: false
+          - name: action
+            type: query
+            required: false
+            description: "create, update, delete, lock, unlock or password-reset"
+          - name: from
+            type: query
+            required: false
+          - name: to
             type: query
             required: false
           - name: limit

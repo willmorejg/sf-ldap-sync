@@ -1,5 +1,6 @@
 import { Page, expect, test } from '@playwright/test';
 import { randomBytes } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { BASE, E2E_NAME, E2E_UID, deleteEntry } from './directory-user';
 
 // One browser session for the whole file: signing in is part of what is tested, and doing it once
@@ -71,11 +72,39 @@ test('creates, edits and deletes a hand-made client, and audits it', async () =>
   await expect(page.getByRole('link', { name: client })).toHaveCount(0);
 
   await page.goto('/audit');
-  await page.getByRole('searchbox', { name: 'Filter' }).fill(client);
-  await page.getByRole('button', { name: 'Filter' }).click();
+  await page.getByRole('searchbox', { name: 'Search' }).fill(client);
+  const filter = page.getByRole('button', { name: 'Filter', exact: true });
+  await filter.click();
   const rows = page.getByRole('row').filter({ hasText: E2E_UID });
   await expect(rows).toHaveCount(3);
   await expect(rows.locator('.badge')).toHaveText(['delete', 'update', 'create']);
+
+  // The backend's own filters: who (picked from the directory), action, and a range ending before now.
+  const who = page.getByRole('combobox', { name: 'Who' });
+  await who.fill('E2E Test');
+  await page.getByRole('listbox', { name: 'People' }).getByRole('option', { name: new RegExp(E2E_UID) }).click();
+  await expect(who).toHaveValue(E2E_UID);
+  await page.getByLabel('Action').selectOption('delete');
+  await filter.click();
+  await expect(page.getByRole('row')).toHaveCount(2);
+  await page.getByRole('group', { name: 'Quick range' }).getByRole('button', { name: 'Today' }).click();
+  await expect(page.getByRole('row')).toHaveCount(2);
+  await page.getByLabel('To').fill('2000-01-01T00:00');
+  await page.getByLabel('From').fill('1999-12-31T00:00');
+  await filter.click();
+  await expect(page.getByText('Nothing recorded that matches.')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Clear' }).click();
+  await page.getByRole('searchbox', { name: 'Search' }).fill(client);
+  await filter.click();
+  await expect(rows).toHaveCount(3);
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: 'Export CSV' }).click(),
+  ]);
+  const csv = await readFile((await download.path())!, 'utf8');
+  expect(csv.trim().split('\r\n')).toHaveLength(4);
+  expect(csv).toContain(`"${E2E_UID}","delete","client","${clientDn}"`);
 });
 
 test('runs a query and finds the signed-in user', async () => {

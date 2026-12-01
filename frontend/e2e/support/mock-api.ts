@@ -134,6 +134,10 @@ export class MockApi {
       createdAt: '2026-11-21T10:00:00Z',
     });
     this.audit.push({
+      id: this.nextId++, at: '2026-11-10T14:00:00Z', actor: 'former.csr', action: 'delete', kind: 'client',
+      dn: `cn=C8000,ou=clients,ou=accounts,${BASE}`, details: null,
+    });
+    this.audit.push({
       id: this.nextId++, at: '2026-11-21T09:30:00Z', actor: 'csr.two', action: 'update', kind: 'agent',
       dn: `uid=pdoe,ou=agents,${people}`, details: 'mail',
     });
@@ -246,9 +250,20 @@ export class MockApi {
       case 'GET /lookup':
         return [200, this.lookup(r.query.get('kinds')?.split(',') ?? [], r.query.get('q') ?? '')];
       case 'GET /audit': {
+        // Same rules as AuditLog.recent: q substring, actor whole name (any case), action exact, [from, to).
         const q = (r.query.get('q') ?? '').toLowerCase();
+        const actor = (r.query.get('actor') ?? '').toLowerCase();
+        const action = r.query.get('action') ?? '';
+        const from = r.query.get('from') ? Date.parse(r.query.get('from')!) : null;
+        const to = r.query.get('to') ? Date.parse(r.query.get('to')!) : null;
+        if (from !== null && to !== null && from >= to) throw new ApiError(400, 'bad_request', 'from must be before to.');
         const rows = [...this.audit].reverse()
-          .filter((a) => !q || [a.actor, a.dn, a.action].some((v) => v.toLowerCase().includes(q)));
+          .filter((a) => !q || [a.actor, a.dn, a.action].some((v) => v.toLowerCase().includes(q)))
+          .filter((a) => !actor || a.actor.toLowerCase() === actor)
+          .filter((a) => !action || a.action === action)
+          .filter((a) => from === null || Date.parse(a.at) >= from)
+          .filter((a) => to === null || Date.parse(a.at) < to)
+          .slice(0, Number(r.query.get('limit') ?? 200));
         return [200, rows];
       }
       case 'GET /query':

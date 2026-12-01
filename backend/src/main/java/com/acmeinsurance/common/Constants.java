@@ -278,6 +278,11 @@ public enum Constants {
     public static final String PARAM_KINDS = "kinds";
     public static final String PARAM_Q = "q";
     public static final String PARAM_LIMIT = "limit";
+    /** Audit log filters: who (exact user name), what (exact action) and a time range [from, to). */
+    public static final String PARAM_ACTOR = "actor";
+    public static final String PARAM_ACTION = "action";
+    public static final String PARAM_FROM = "from";
+    public static final String PARAM_TO = "to";
     /** Fields of the API's request and response bodies. */
     public static final String JSON_ID = "id";
     public static final String JSON_DN = "dn";
