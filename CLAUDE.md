@@ -43,7 +43,7 @@ The schema follows the earlier design: `acmeUser`, `acmeAccountAccess` (holding
 | token service | Run end to end against real slapd 2.6.10 on 2026-11-19: reset forces a password change on the login page, claims correct, lockout blocks sign-in and refresh. OpenAPI at `/q/openapi` from annotations |
 | phpLDAPadmin (in the openldap image) | 1.2.6.7 from Ubuntu, on nginx + php8.3-fpm, port 8090 on the host. Checked 2026-11-20: admin login, entry/feature/client views, schema list, tree |
 | Container images and compose | Two services, openldap and backend, under podman-compose 1.5. Live server migrated with `2026-11-21-consolidate-backend.sh`; the `auth-keys` and `directory-data` volumes carried over |
-| `frontend/` (InsureDirectory UI) | Angular 22: builds, 6 vitest tests. Checked at desktop and 390px. The query builder generates Java (`pages/query-code.ts`, UnboundID or JNDI); both outputs were compiled with `-Xlint:all` and run against the live directory on 2026-11-21 |
+| `frontend/` (InsureDirectory UI) | Angular 22: builds, 6 vitest tests, 41 Playwright tests with the API mocked (`npm run e2e`, CI: `frontend.yml`) and 5 against the live stack (`npm run e2e:live`, 2026-12-01). Checked at desktop and 390px. The query builder generates Java (`pages/query-code.ts`, UnboundID or JNDI); both outputs were compiled with `-Xlint:all` and run against the live directory on 2026-11-21 |
 | Documentation | `docs/`: index, schema requirements, Mermaid sequence diagrams (2026-11-20); all diagrams render with Mermaid 11 |
 
 ## Do first
@@ -224,7 +224,10 @@ read `../openldap/ldif`. Tests share `common/testsupport`: `TestDirectory` (pass
 restricted), so the app starts once.
 
 `frontend/`: Angular standalone components with signals and the new control flow, no UI library, CSS grid for layout
-(`src/styles.css`), Node 24 from nvm (`npm run build`, `npx ng test`). `ng serve` proxies the backend paths to :8083
+(`src/styles.css`), Node 24 from nvm (`npm run build`, `npx ng test`). Playwright in `e2e/`: `mocked/` runs against
+the production build with `e2e/support/mock-api.ts` answering `/api` (keep `support/kinds.ts` in step with
+`Kinds.java`, and the mock's rules with the backend's); `live/` signs in to the compose stack as a throwaway
+`e2e.tester` it creates and deletes. Prefer role and label locators; `getByRole('status')` also matches `<output>`. `ng serve` proxies the backend paths to :8083
 (`./gradlew quarkusDev`).
 
 `final` everywhere the compiler allows it: local, catch and for-each variables, method and constructor

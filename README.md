@@ -437,9 +437,22 @@ sf-ldap-sync_directory_1`. The `auth-keys` and `directory-data` volumes carry ov
   the token service (claims per user type, all grants, client authentication, reset and change password); InsureDirectory
   (entry rules, query validation, sign-in helpers, the HTTP surface without a session); and the sync trigger (401 without
   a token, 403 without `run-sync`). The image build runs them too, since its context is the repository root.
-  `cd frontend && npx ng test` runs the filter builder tests. The container was run against the live stack: sign-in
+  `cd frontend && npx ng test` runs the filter and Java code builder tests. The container was run against the live stack: sign-in
   through `/oauth2/authorize`, CRUD, the ownership and CSRF refusals, the query builder, the audit log, and the sync
   trigger with and without the permission, checked with a script and in headless Chrome.
+- **Frontend in the browser (Playwright, 2026-12-01):** two suites in `frontend/e2e/`.
+  - `npm run e2e` (41 tests, no backend needed): the production build in Chromium with the API mocked in the browser
+    by a stateful fake (`e2e/support/mock-api.ts`, kinds mirrored from `Kinds.java`). Covers navigation and
+    permissions, the sign-in redirect on 401 and sign-out, lists and search, creating, editing (only changed attributes
+    are sent), deleting, lock/unlock/reset, the ownership locks on Salesforce/CSV entries, the DN pickers, the account
+    tree, the query builder (filters, ldapsearch, URL, Java, run, saved queries) and the audit log; plus a phone
+    project (menu, no sideways scrolling). CI runs it in `.github/workflows/frontend.yml`.
+  - `npm run e2e:live` (5 tests, needs the compose stack): creates a throwaway `uid=e2e.tester` as the rootdn (with
+    `pwdReset`, so the forced password change is exercised), signs in through the real login page, checks that a CSV
+    person is read-only, creates/edits/deletes a client and finds it in the audit log, runs a query, signs out, and
+    deletes the user. Run it only against a development stack. Reads `LDAP_ADMIN_PASSWORD` from the environment or `.env`.
+  - The first run of the mocked suite found a bug, now fixed: typing in a list's search box re-ran the page's effect,
+    which cleared the box.
 - **Token service against real slapd (2026-11-19):** the real ppolicy controls (reset forces a change, a too-short
   new password is rejected), the claims for `sample.agent`, and a ppolicy lockout blocking both sign-in and refresh. On
   2026-11-21 a live password-grant token for an agent holding an agency listed the company of that agency's agreement.

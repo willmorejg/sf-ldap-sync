@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, input, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Api, EntryList, errorMessage } from '../core/api';
 import { Session } from '../core/session';
@@ -82,10 +82,14 @@ export class EntryListPage {
   protected readonly error = signal('');
 
   constructor() {
+    // Reloads when the kind changes. untracked: load() reads q, and typing in the search box
+    // must not re-run this effect (it would clear the box and reload on every key).
     effect(() => {
       this.kind();
-      this.q.set('');
-      this.load();
+      untracked(() => {
+        this.q.set('');
+        this.load();
+      });
     });
   }
 
