@@ -142,7 +142,9 @@ A web app for maintaining the directory without knowing LDAP, at http://localhos
 - **Query builder** (for developers): builds a filter from conditions, runs it, and saves queries. It shows the search as
   an `ldapsearch` command, an LDAP URL, and a Java class another application can run: with the UnboundID LDAP SDK
   (paged, so it returns more than the server's page limit) or with plain JNDI (no dependency). The Java reads the
-  connection from `LDAP_URL`, `LDAP_BIND_DN` and `LDAP_BIND_PASSWORD`.
+  connection from `LDAP_URL`, `LDAP_BIND_DN` and `LDAP_BIND_PASSWORD`. Results and the Java code are two tabs
+  under the search; Results is shown first, and running a search switches back to it (and scrolls it into view on
+  a phone).
 - **Audit log:** who changed what through the app.
 
 Forms are built from the field list of each kind of entry (`backend/.../directory/model/Kinds.java`). DN-valued attributes
@@ -441,12 +443,12 @@ sf-ldap-sync_directory_1`. The `auth-keys` and `directory-data` volumes carry ov
   through `/oauth2/authorize`, CRUD, the ownership and CSRF refusals, the query builder, the audit log, and the sync
   trigger with and without the permission, checked with a script and in headless Chrome.
 - **Frontend in the browser (Playwright, 2026-12-01):** two suites in `frontend/e2e/`.
-  - `npm run e2e` (41 tests, no backend needed): the production build in Chromium with the API mocked in the browser
+  - `npm run e2e` (44 tests, no backend needed): the production build in Chromium with the API mocked in the browser
     by a stateful fake (`e2e/support/mock-api.ts`, kinds mirrored from `Kinds.java`). Covers navigation and
     permissions, the sign-in redirect on 401 and sign-out, lists and search, creating, editing (only changed attributes
     are sent), deleting, lock/unlock/reset, the ownership locks on Salesforce/CSV entries, the DN pickers, the account
-    tree, the query builder (filters, ldapsearch, URL, Java, run, saved queries) and the audit log; plus a phone
-    project (menu, no sideways scrolling). CI runs it in `.github/workflows/frontend.yml`.
+    tree, the query builder (filters, ldapsearch, URL, the Results/Java tabs with keyboard use, run, saved
+    queries) and the audit log; plus a phone project (menu, no sideways scrolling, results scrolled into view). CI runs it in `.github/workflows/frontend.yml`.
   - `npm run e2e:live` (5 tests, needs the compose stack): creates a throwaway `uid=e2e.tester` as the rootdn (with
     `pwdReset`, so the forced password change is exercised), signs in through the real login page, checks that a CSV
     person is read-only, creates/edits/deletes a client and finds it in the audit log, runs a query, signs out, and

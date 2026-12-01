@@ -45,6 +45,8 @@ test.describe('query builder', () => {
       `ldap://localhost:1389/${AGENTS}?uid,mail?one?(acmeUserType=agent)`);
 
     const java = page.locator('pre.java');
+    await expect(java).toBeHidden(); // results come first
+    await page.getByRole('tab', { name: 'Java code' }).click();
     await expect(java).toContainText(`static final String BASE_DN = "${AGENTS}";`);
     await expect(java).toContainText('static final SearchScope SCOPE = SearchScope.ONE;');
     await expect(java).toContainText('static final String[] ATTRIBUTES = {"uid", "mail"};');
@@ -59,6 +61,7 @@ test.describe('query builder', () => {
 
   test('copies the Java code', async ({ page, context }) => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.getByRole('tab', { name: 'Java code' }).click();
     await page.getByRole('button', { name: 'Copy Java' }).click();
     const copied = await page.evaluate(() => navigator.clipboard.readText());
     expect(copied).toContain('public final class LdapQuery');
@@ -70,8 +73,9 @@ test.describe('query builder', () => {
     await page.getByLabel('Return attributes').fill('uid,mail');
     await page.getByRole('button', { name: 'Run search' }).click();
 
-    const results = page.getByRole('region', { name: /entries/ });
+    const results = page.getByRole('tabpanel', { name: /^Results/ });
     await expect(results.getByRole('heading')).toContainText('3 entries');
+    await expect(page.getByRole('tab', { name: /^Results/ })).toHaveText('Results 3');
     await results.getByText(`uid=jsmith,${AGENTS}`).click();
     await expect(results.getByText('jsmith@northwind.example')).toBeVisible();
     expect(api.seen('POST', '/api/query/run')[0].body).toEqual({
@@ -82,8 +86,38 @@ test.describe('query builder', () => {
   test('says when the size limit stopped the search', async ({ page }) => {
     await page.getByLabel('Size limit').fill('1');
     await page.getByRole('button', { name: 'Run search' }).click();
-    await expect(page.getByRole('region', { name: /entry/ }).getByRole('heading'))
+    await expect(page.getByRole('tabpanel', { name: /^Results/ }).getByRole('heading'))
       .toContainText('1 entry in 3 ms · stopped at the size limit (1)');
+  });
+
+  test('shows results first, and brings them back when a search runs', async ({ page }) => {
+    const results = page.getByRole('tab', { name: /^Results/ });
+    const java = page.getByRole('tab', { name: 'Java code' });
+    await expect(results).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('tabpanel', { name: /^Results/ })).toContainText('Run the search to see');
+
+    await java.click();
+    await expect(java).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('tabpanel', { name: 'Java code' })).toBeVisible();
+    await expect(page.getByRole('tabpanel', { name: /^Results/ })).toBeHidden();
+
+    await page.getByRole('button', { name: 'Run search' }).click();
+    await expect(results).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('tabpanel', { name: /^Results/ }).getByRole('heading')).toContainText('entries');
+  });
+
+  test('moves between tabs with the arrow keys', async ({ page }) => {
+    const results = page.getByRole('tab', { name: /^Results/ });
+    const java = page.getByRole('tab', { name: 'Java code' });
+    await expect(java).toHaveAttribute('tabindex', '-1'); // one tab stop for the whole tab list
+    await results.focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(java).toBeFocused();
+    await expect(java).toHaveAttribute('aria-selected', 'true');
+    await page.keyboard.press('ArrowRight'); // wraps around
+    await expect(results).toBeFocused();
+    await page.keyboard.press('End');
+    await expect(java).toHaveAttribute('aria-selected', 'true');
   });
 
   test('shows a refused search', async ({ page, api }) => {

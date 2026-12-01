@@ -84,7 +84,7 @@ test('runs a query and finds the signed-in user', async () => {
   await page.getByLabel('Value of condition 1').fill('internal');
   await page.getByLabel('Return attributes').fill('uid,cn');
   await page.getByRole('button', { name: 'Run search' }).click();
-  const results = page.getByRole('region', { name: /entr/ });
+  const results = page.getByRole('tabpanel', { name: /^Results/ });
   await expect(results.getByText(`uid=${E2E_UID},ou=internal,ou=people,${BASE}`)).toBeVisible();
 });
 

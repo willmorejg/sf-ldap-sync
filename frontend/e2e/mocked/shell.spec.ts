@@ -80,6 +80,16 @@ test.describe('on a phone @phone', () => {
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
   });
 
+  test('running a query brings the results into view', async ({ page, isMobile }) => {
+    test.skip(!isMobile, 'phone layout only');
+    await page.goto('/query');
+    const results = page.getByRole('tab', { name: /^Results/ });
+    await expect(results).not.toBeInViewport();
+    await page.getByRole('button', { name: 'Run search' }).click();
+    await expect(results).toHaveText('Results 3');
+    await expect(results).toBeInViewport();
+  });
+
   for (const path of ['/', '/people/agent', '/accounts/agencies', '/query', '/audit']) {
     test(`no sideways scrolling on ${path}`, async ({ page, isMobile }) => {
       test.skip(!isMobile, 'phone layout only');

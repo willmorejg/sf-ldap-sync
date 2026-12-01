@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, Injector, afterNextRender, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Api, QueryRequest, QueryResult, SavedQuery, SchemaInfo, errorMessage } from '../core/api';
 import { QuerySpec, jndiCode, unboundIdCode } from './query-code';
@@ -21,6 +21,13 @@ const OPS: { id: Op; label: string }[] = [
   { id: '>=', label: '≥' },
   { id: '<=', label: '≤' },
   { id: '~=', label: 'sounds like' },
+];
+
+type Tab = 'results' | 'java';
+
+const TABS: { id: Tab; label: string }[] = [
+  { id: 'results', label: 'Results' },
+  { id: 'java', label: 'Java code' },
 ];
 
 /** RFC 4515 escaping of a filter value. */
@@ -169,52 +176,72 @@ function sq(s: string): string {
       </aside>
     </div>
 
-    <section class="card" aria-labelledby="java-h">
-      <div class="section-head">
-        <h2 id="java-h">Java</h2>
-        <div class="segmented" role="group" aria-label="Java library">
-          <button type="button" class="small" [attr.aria-pressed]="javaFlavour() === 'unboundid'"
-                  (click)="javaFlavour.set('unboundid')">UnboundID LDAP SDK</button>
-          <button type="button" class="small" [attr.aria-pressed]="javaFlavour() === 'jndi'"
-                  (click)="javaFlavour.set('jndi')">JNDI (no dependency)</button>
-        </div>
+    <section class="card output-card" aria-label="Search output">
+      @if (error()) {<p class="alert error" role="alert">{{ error() }}</p>}
+      <div class="tabs" role="tablist" aria-label="Search output" (keydown)="tabKey($event)">
+        @for (t of tabs; track t.id) {
+          <button type="button" role="tab" [id]="'tab-' + t.id" [attr.aria-controls]="'panel-' + t.id"
+                  [attr.aria-selected]="tab() === t.id" [tabindex]="tab() === t.id ? 0 : -1"
+                  (click)="tab.set(t.id)">
+            {{ t.label }}
+            @if (t.id === 'results' && result(); as r) {<span class="count">{{ r.count }}</span>}
+          </button>
+        }
       </div>
-      <p class="small muted">
-        @if (javaFlavour() === 'unboundid') {
-          A class with this search, paged so it also returns more than the server's page limit. Call
-          <code>LdapQuery.search(pool)</code> from your code, or run <code>main</code>.
-        } @else {
-          The same search with the JDK's own LDAP client. It does not page, so the server's limit for the bind
-          account applies.
-        }
-        The connection comes from <code>LDAP_URL</code>, <code>LDAP_BIND_DN</code> and <code>LDAP_BIND_PASSWORD</code>;
-        bind as your application's own service account, never svc-directory.
-      </p>
-      <pre class="code java">{{ javaCode() }}</pre>
-      <button type="button" class="small" (click)="copy(javaCode())">Copy Java</button>
-    </section>
 
-    @if (error()) {<p class="alert error" role="alert">{{ error() }}</p>}
-    @if (result(); as r) {
-      <section class="card" aria-labelledby="res-h">
-        <h2 id="res-h">{{ r.count }} {{ r.count === 1 ? 'entry' : 'entries' }}
-          <small class="muted">in {{ r.millis }} ms{{ r.truncated ? ' · stopped at the size limit (' + r.sizeLimit + ')' : '' }}</small></h2>
-        @for (e of r.entries; track e.dn) {
-          <details class="result">
-            <summary class="mono">{{ e.dn }}</summary>
-            <dl class="facts small">
-              @for (a of attrs(e.attributes); track a[0]) {
-                <dt>{{ a[0] }}</dt><dd>@for (v of a[1]; track $index) {<div class="mono">{{ v }}</div>}</dd>
-              }
-            </dl>
-          </details>
+      <div id="panel-results" role="tabpanel" aria-labelledby="tab-results" [hidden]="tab() !== 'results'">
+        @if (result(); as r) {
+          <h2 class="results-head">{{ r.count }} {{ r.count === 1 ? 'entry' : 'entries' }}
+            <small class="muted">in {{ r.millis }} ms{{ r.truncated ? ' · stopped at the size limit (' + r.sizeLimit + ')' : '' }}</small></h2>
+          @for (e of r.entries; track e.dn) {
+            <details class="result">
+              <summary class="mono">{{ e.dn }}</summary>
+              <dl class="facts small">
+                @for (a of attrs(e.attributes); track a[0]) {
+                  <dt>{{ a[0] }}</dt><dd>@for (v of a[1]; track $index) {<div class="mono">{{ v }}</div>}</dd>
+                }
+              </dl>
+            </details>
+          } @empty {
+            <p class="muted">Nothing matches this search.</p>
+          }
+        } @else if (busy()) {
+          <p class="muted">Searching…</p>
+        } @else if (!error()) {
+          <p class="muted">Run the search to see the matching entries here. The Java tab has code that runs the same
+            search from another application.</p>
         }
-      </section>
-    }
+      </div>
+
+      <div id="panel-java" role="tabpanel" aria-labelledby="tab-java" [hidden]="tab() !== 'java'">
+        <div class="java-bar">
+          <div class="segmented" role="group" aria-label="Java library">
+            <button type="button" class="small" [attr.aria-pressed]="javaFlavour() === 'unboundid'"
+                    (click)="javaFlavour.set('unboundid')">UnboundID LDAP SDK</button>
+            <button type="button" class="small" [attr.aria-pressed]="javaFlavour() === 'jndi'"
+                    (click)="javaFlavour.set('jndi')">JNDI (no dependency)</button>
+          </div>
+        </div>
+        <p class="small muted">
+          @if (javaFlavour() === 'unboundid') {
+            A class with this search, paged so it also returns more than the server's page limit. Call
+            <code>LdapQuery.search(pool)</code> from your code, or run <code>main</code>.
+          } @else {
+            The same search with the JDK's own LDAP client. It does not page, so the server's limit for the bind
+            account applies.
+          }
+          The connection comes from <code>LDAP_URL</code>, <code>LDAP_BIND_DN</code> and <code>LDAP_BIND_PASSWORD</code>;
+          bind as your application's own service account, never svc-directory.
+        </p>
+        <pre class="code java">{{ javaCode() }}</pre>
+        <button type="button" class="small" (click)="copy(javaCode())">Copy Java</button>
+      </div>
+    </section>
   `,
 })
 export class QueryPage {
   private readonly api = inject(Api);
+  private readonly injector = inject(Injector);
 
   protected readonly ops = OPS;
   protected readonly schema = signal<SchemaInfo | null>(null);
@@ -245,6 +272,10 @@ export class QueryPage {
     return `ldapsearch -x -H ldap://localhost:1389 -D 'cn=…,ou=services,${this.schema()?.baseDn ?? 'dc=acmeinsurance,dc=com'}' -W \\\n`
       + `  -b ${sq(this.baseDn())} -s ${this.scope()} -z ${this.sizeLimit()} \\\n  ${sq(this.filter())}${attrs ? ' ' + attrs : ''}`;
   });
+
+  /** Results first: running a search always brings them to the front; the code is one click away. */
+  protected readonly tabs = TABS;
+  protected readonly tab = signal<Tab>('results');
 
   protected readonly javaFlavour = signal<'unboundid' | 'jndi'>('unboundid');
   protected readonly javaCode = computed(() => {
@@ -281,20 +312,46 @@ export class QueryPage {
       attributes: this.attrList(), sizeLimit: this.sizeLimit() };
   }
 
+  /** Arrow keys, Home and End move between tabs (WAI-ARIA tabs pattern, automatic activation). */
+  protected tabKey(ev: KeyboardEvent): void {
+    const i = TABS.findIndex((t) => t.id === this.tab());
+    const next = ev.key === 'ArrowRight' ? (i + 1) % TABS.length
+      : ev.key === 'ArrowLeft' ? (i - 1 + TABS.length) % TABS.length
+      : ev.key === 'Home' ? 0
+      : ev.key === 'End' ? TABS.length - 1
+      : -1;
+    if (next < 0) return;
+    ev.preventDefault();
+    this.tab.set(TABS[next].id);
+    document.getElementById('tab-' + TABS[next].id)?.focus();
+  }
+
   protected run(): void {
     this.busy.set(true);
     this.error.set('');
+    this.tab.set('results');
     this.api.runQuery(this.request()).subscribe({
       next: (r) => {
         this.busy.set(false);
         this.result.set(r);
+        this.revealOutput();
       },
       error: (e) => {
         this.busy.set(false);
         this.result.set(null);
         this.error.set(errorMessage(e));
+        this.revealOutput();
       },
     });
+  }
+
+  /**
+   * Brings the output card's top into view once it has rendered: on narrow screens it sits below
+   * the Copy and Saved queries cards, out of sight of the Run search button. No-op when already visible.
+   */
+  private revealOutput(): void {
+    afterNextRender(() => document.querySelector('.output-card')?.scrollIntoView({ block: 'nearest' }),
+      { injector: this.injector });
   }
 
   protected save(): void {
