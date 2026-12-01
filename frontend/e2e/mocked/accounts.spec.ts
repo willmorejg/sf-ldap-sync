@@ -13,8 +13,10 @@ test.describe('agencies, agreements and books', () => {
     const agreements = page.getByRole('region', { name: 'Agreements' });
     const books = page.getByRole('region', { name: 'Books' });
     await expect(agencies.getByRole('listitem')).toHaveCount(2);
-    await expect(agreements).toContainText('Choose an agency.');
-    await expect(books).toContainText('Choose an agreement.');
+    await expect(agreements).toContainText('Click an agency to list its agreements here.');
+    await expect(books).toContainText('Click an agreement to list its books here.');
+    // Rows say what a click does; books open directly, so only agencies and agreements have Details.
+    await expect(agencies.getByRole('button', { name: /A100/ })).toHaveAttribute('title', 'List its agreements');
 
     await agencies.getByRole('button', { name: /A100/ }).click();
     await expect(page).toHaveURL(`/accounts/agencies?agency=${id(A100)}`);
@@ -33,6 +35,18 @@ test.describe('agencies, agreements and books', () => {
     await books.getByRole('button', { name: /A100-01-B1/ }).click();
     await expect(page).toHaveURL(/\/entry\/book\//);
     await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toContainText('A100-01 · Commercial auto');
+  });
+
+  test('Details opens an agency or agreement instead of listing what is under it', async ({ page }) => {
+    await page.goto(`/accounts/agencies?agency=${id(A100)}`);
+    const agreements = page.getByRole('region', { name: 'Agreements' });
+    await expect(agreements.getByRole('link', { name: 'Details of A100-01' })).toBeVisible();
+    await page.getByRole('region', { name: 'Agreements' }).getByRole('button', { name: /A100-01/ }).click();
+    await expect(page.getByRole('region', { name: 'Books' }).getByRole('link', { name: /Details/ })).toHaveCount(0);
+
+    await page.getByRole('link', { name: 'Details of A100', exact: true }).click();
+    await expect(page).toHaveURL(`/entry/agency/${id(A100)}`);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('A100');
   });
 
   test('an agency with nothing under it says so', async ({ page }) => {
@@ -91,5 +105,18 @@ test.describe('agencies, agreements and books', () => {
     await page.getByRole('link', { name: 'directory', exact: true }).click();
     const permissions = page.getByRole('region', { name: 'Permissions' });
     await expect(permissions.getByRole('listitem')).toHaveText(['edit-entries', 'run-queries', 'view-entries']);
+  });
+});
+
+test.describe('agency tree on a phone @phone', () => {
+  test('choosing an agency scrolls to its agreements', async ({ page, isMobile }) => {
+    test.skip(!isMobile, 'phone layout only');
+    await page.goto('/accounts/agencies');
+    const agreements = page.getByRole('region', { name: 'Agreements' });
+    await page.getByRole('region', { name: 'Agencies' }).getByRole('button', { name: /A100/ }).click();
+    const agreement = agreements.getByRole('button', { name: /A100-01/ });
+    await expect(agreement).toBeInViewport();
+    await agreement.click();
+    await expect(page.getByRole('region', { name: 'Books' }).getByRole('button', { name: /A100-01-B1/ })).toBeInViewport();
   });
 });

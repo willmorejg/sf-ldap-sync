@@ -215,14 +215,32 @@ code, pre, .mono { font-family: var(--mono); font-size: 0.9em; }
 .pick-list, .link-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .pick-list li {
   display: grid; grid-template-columns: 1fr auto; align-items: center;
-  border: 1px solid transparent; border-radius: 6px;
+  border: 1px solid var(--border); border-radius: 6px;
 }
 .pick-list li.selected { border-color: var(--accent); background: var(--accent-soft); }
+.pick-list li:hover { border-color: var(--accent); }
 .pick-list li > button {
-  display: grid; gap: 2px; text-align: left; background: none; border: 0; padding: 8px; color: inherit;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px;
+  text-align: left; background: none; border: 0; border-radius: 6px 0 0 6px; padding: 8px 10px; color: inherit;
+  cursor: pointer; min-width: 0;
 }
+.pick-list li:has(> button:only-child) > button { border-radius: 6px; }
 .pick-list li > button:hover { background: var(--accent-soft); }
-.pick-list .open { padding: 0 10px; font-size: 0.85rem; white-space: nowrap; }
+.pick-list li > button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.pick-text { display: grid; gap: 2px; min-width: 0; justify-items: start; }
+.pick-list .chevron { font-size: 1.4rem; line-height: 1; color: var(--muted); transition: transform 0.15s; }
+.pick-list li > button:hover .chevron { color: var(--accent); transform: translateX(2px); }
+.pick-list li.selected .chevron { color: var(--accent); }
+.pick-list .open {
+  align-self: stretch; display: flex; align-items: center; padding: 0 12px; font-size: 0.85rem;
+  white-space: nowrap; border-left: 1px solid var(--border);
+}
+.hint {
+  margin: 0; padding: 14px; border: 1px dashed var(--border); border-radius: 6px;
+  color: var(--muted); font-size: 0.9rem; text-align: center;
+}
+.column { scroll-margin-top: 72px; }
+@media (prefers-reduced-motion: reduce) { .pick-list .chevron { transition: none; } }
 .link-list li { display: grid; grid-auto-flow: column; justify-content: start; align-items: center; gap: 6px; }
 
 /* ---- forms ---------------------------------------------------------------- */
