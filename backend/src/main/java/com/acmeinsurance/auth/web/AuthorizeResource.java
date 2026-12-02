@@ -207,7 +207,7 @@ public final class AuthorizeResource {
 
     /** Changes the password from the login page's change form; the reason it was refused, or null. */
     private String changePassword(final User user, final String current, final String newPassword,
-                                  final String confirmPassword) throws LDAPException {
+                                  final String confirmPassword) {
         if (!newPassword.equals(confirmPassword)) {
             return "The new passwords do not match.";
         }

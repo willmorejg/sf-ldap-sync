@@ -193,8 +193,10 @@ All documentation except README.md (and this file, which Claude Code expects at 
 ## Code quality
 SonarCloud analyses `backend/` from `.github/workflows/scan.yml` (`./gradlew build sonar`). Coverage comes from
 JaCoCo 0.8.14 (the first release for Java 25 class files): `test` is finalized by `jacocoTestReport`, and the XML path is
-set as `sonar.coverage.jacoco.xmlReportPaths`. Locally 65.6% of lines (2026-11-21; the token service and InsureDirectory
-are analysed now too, and their HTTP paths are less covered than the sync's 83.8%).
+set as `sonar.coverage.jacoco.xmlReportPaths`. Gradle's agent cannot record classes the `@QuarkusTest` app loads (Quarkus
+transforms them), so `quarkus-jacoco` records those in `build/jacoco-quarkus.exec`, the Gradle agent skips
+`*QuarkusClassLoader`, and `jacocoTestReport` merges both files (`%test.quarkus.jacoco.report=false`). Without that,
+the token service and InsureDirectory look almost untested. Locally 84.7% of lines (2026-12-02).
 Keep new code clear of the rules PR 2 fixed (2026-12-02): an unused catch variable is `_`; at most 7 parameters
 (group related ones in a record, as `Kinds.Names`); cognitive complexity at most 15 (extract helpers); one throwing
 call per `assertThrows` lambda (build the arguments first). The one `NOSONAR` (`AuditLog.recent`, S2077) says why.

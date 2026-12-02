@@ -66,6 +66,8 @@ dependencies {
 
     testImplementation 'io.quarkus:quarkus-junit'
     testImplementation 'io.rest-assured:rest-assured'
+    // Coverage of the code @QuarkusTest runs: Gradle's agent cannot record classes Quarkus loads and transforms.
+    testImplementation 'io.quarkus:quarkus-jacoco'
 }
 
 tasks.withType(JavaCompile).configureEach {
@@ -90,6 +92,10 @@ test {
     inputs.dir('../openldap/ldif').withPropertyName('ldif').withPathSensitivity(PathSensitivity.RELATIVE)
     // Every test run writes the coverage report that the Sonar analysis reads.
     finalizedBy jacocoTestReport
+    jacoco {
+        // Classes Quarkus loads are recorded by quarkus-jacoco (build/jacoco-quarkus.exec) instead.
+        excludeClassLoaders = ['*QuarkusClassLoader']
+    }
     testLogging {
         events 'failed'
         exceptionFormat = 'full'
@@ -103,6 +109,9 @@ jacoco {
 
 jacocoTestReport {
     dependsOn test
+    // Plain unit tests (Gradle's agent) and @QuarkusTest classes (quarkus-jacoco) in one report.
+    executionData.from(layout.buildDirectory.file('jacoco/test.exec'),
+            layout.buildDirectory.file('jacoco-quarkus.exec'))
     reports {
         xml.required = true
         html.required = true
