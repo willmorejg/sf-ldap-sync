@@ -102,10 +102,13 @@ class EntryServiceTest {
 
     @Test
     void refusesAttributesTheKindDoesNotHaveAndMissingRequiredOnes() {
-        assertThrows(ApiException.class, () -> entries.create(session, "member",
-                attrs("uid", List.of("x"), "sn", List.of("X"), "acmeAccountDN", List.of(AGENCY))));
-        assertThrows(ApiException.class, () -> entries.create(session, "member", attrs("uid", List.of("x"))));
-        assertThrows(ApiException.class, () -> entries.create(session, "no-such-kind", attrs()));
+        final Map<String, Object> notOfTheKind =
+                attrs("uid", List.of("x"), "sn", List.of("X"), "acmeAccountDN", List.of(AGENCY));
+        final Map<String, Object> noLastName = attrs("uid", List.of("x"));
+        final Map<String, Object> none = attrs();
+        assertThrows(ApiException.class, () -> entries.create(session, "member", notOfTheKind));
+        assertThrows(ApiException.class, () -> entries.create(session, "member", noLastName));
+        assertThrows(ApiException.class, () -> entries.create(session, "no-such-kind", none));
     }
 
     @Test
@@ -122,7 +125,8 @@ class EntryServiceTest {
 
     @Test
     void anAgreementNeedsAnAgencyParent() {
-        assertThrows(ApiException.class, () -> entries.create(session, "agreement", attrs("cn", List.of("X"))));
+        final Map<String, Object> noParent = attrs("cn", List.of("X"));
+        assertThrows(ApiException.class, () -> entries.create(session, "agreement", noParent));
     }
 
     @Test
@@ -135,15 +139,15 @@ class EntryServiceTest {
         entries.update(session, "agreement", id, attrs("acmeUnderwritingCompanyDN", List.of()));
         e = dir.get(AGREEMENT);
         assertNull(e.getAttributeValue("acmeUnderwritingCompanyDN"));
-        assertThrows(ApiException.class, () -> entries.update(session, "agreement", id,
-                attrs("cn", List.of("AGR-RENAMED"))));
+        final Map<String, Object> rename = attrs("cn", List.of("AGR-RENAMED"));
+        assertThrows(ApiException.class, () -> entries.update(session, "agreement", id, rename));
     }
 
     @Test
     void salesforceEntriesOnlyAllowTheAttributesTheSyncLeavesAlone() throws Exception {
         final String id = Ids.encode(SF_AGENT);
-        final ApiException e = assertThrows(ApiException.class, () -> entries.update(session, "agent", id,
-                attrs("mail", List.of("a@example.com"))));
+        final Map<String, Object> mail = attrs("mail", List.of("a@example.com"));
+        final ApiException e = assertThrows(ApiException.class, () -> entries.update(session, "agent", id, mail));
         assertEquals(409, e.status());
         entries.update(session, "agent", id,
                 attrs("acmeFeatureDN", List.of("cn=view-entries,cn=directory,ou=features," + BASE)));
@@ -164,13 +168,14 @@ class EntryServiceTest {
         entries.update(session, "agreement", id, change);
         assertEquals(SECOND_COMPANY, dir.get(AGREEMENT).getAttributeValue("acmeUnderwritingCompanyDN"));
         start(true);
-        assertThrows(ApiException.class, () -> entries.update(session, "agreement", id,
-                attrs("acmeUnderwritingCompanyDN", List.of())));
+        final Map<String, Object> clear = attrs("acmeUnderwritingCompanyDN", List.of());
+        assertThrows(ApiException.class, () -> entries.update(session, "agreement", id, clear));
     }
 
     @Test
     void deletesHandMadeLeavesButNotParents() throws Exception {
-        assertThrows(Exception.class, () -> entries.delete(session, "agency", Ids.encode(AGENCY)));
+        final String agency = Ids.encode(AGENCY);
+        assertThrows(Exception.class, () -> entries.delete(session, "agency", agency));
         final String book = "cn=BK-000340,cn=AGR-0042-02," + AGENCY;
         entries.delete(session, "book", Ids.encode(book));
         assertNull(dir.get(book));
@@ -178,8 +183,8 @@ class EntryServiceTest {
 
     @Test
     void anEntryIsOnlyFoundAsItsOwnKind() {
-        assertEquals(404, assertThrows(ApiException.class,
-                () -> entries.get("agency", Ids.encode(AGREEMENT))).status());
+        final String agreement = Ids.encode(AGREEMENT);
+        assertEquals(404, assertThrows(ApiException.class, () -> entries.get("agency", agreement)).status());
         assertThrows(ApiException.class, () -> entries.get("agreement", "not-base64!"));
     }
 
@@ -199,15 +204,16 @@ class EntryServiceTest {
         assertEquals(temp, e.getAttributeValue("userPassword"));
         assertFalse(audit.recent(null, null, null, null, null, 10).toString().contains(temp));
 
-        assertThrows(ApiException.class, () -> entries.lock(session, "agency", Ids.encode(AGENCY)));
+        final String agency = Ids.encode(AGENCY);
+        assertThrows(ApiException.class, () -> entries.lock(session, "agency", agency));
     }
 
     @Test
     void aDeactivatedPersonCannotBeUnlockedHere() throws Exception {
         dir.modify("dn: " + SF_AGENT, "changetype: modify", "add: acmeDeactivated", "acmeDeactivated: 20261101000000Z",
                 "-", "add: pwdAccountLockedTime", "pwdAccountLockedTime: 000001010000Z");
-        assertEquals(409, assertThrows(ApiException.class,
-                () -> entries.unlock(session, "agent", Ids.encode(SF_AGENT))).status());
+        final String id = Ids.encode(SF_AGENT);
+        assertEquals(409, assertThrows(ApiException.class, () -> entries.unlock(session, "agent", id)).status());
     }
 
     @Test

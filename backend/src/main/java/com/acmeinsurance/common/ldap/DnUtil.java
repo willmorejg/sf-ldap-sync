@@ -15,7 +15,7 @@ public final class DnUtil {
     public static boolean isUnder(final String dn, final String baseDn) {
         try {
             return new DN(dn).isDescendantOf(new DN(baseDn), false);
-        } catch (final LDAPException e) {
+        } catch (final LDAPException _) {
             return false;
         }
     }
@@ -24,7 +24,7 @@ public final class DnUtil {
     public static boolean isWithin(final String dn, final String baseDn) {
         try {
             return new DN(dn).isDescendantOf(new DN(baseDn), true);
-        } catch (final LDAPException e) {
+        } catch (final LDAPException _) {
             return false;
         }
     }
@@ -33,7 +33,7 @@ public final class DnUtil {
     public static String normalize(final String dn) {
         try {
             return new DN(dn).toNormalizedString();
-        } catch (final LDAPException e) {
+        } catch (final LDAPException _) {
             return dn.toLowerCase(Locale.ROOT);
         }
     }
@@ -46,7 +46,7 @@ public final class DnUtil {
     public static int depth(final String dn) {
         try {
             return new DN(dn).getRDNs().length;
-        } catch (final LDAPException e) {
+        } catch (final LDAPException _) {
             return 0;
         }
     }

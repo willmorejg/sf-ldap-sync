@@ -86,7 +86,7 @@ public class QueryService {
     /** Body: baseDn, scope (base, one, sub), filter, attributes (list), sizeLimit. */
     public Map<String, Object> run(@Body final Map<String, Object> body) throws LDAPException {
         final Request q = request(body);
-        final int limit = Math.max(1, Math.min(maxResults, intValue(body.get(JSON_SIZE_LIMIT), DEFAULT_SIZE_LIMIT)));
+        final int limit = Math.clamp(intValue(body.get(JSON_SIZE_LIMIT), DEFAULT_SIZE_LIMIT), 1, maxResults);
         final long started = System.nanoTime();
         final Ldap.Page page = ldap.search(q.baseDn(), q.scope(), q.filter(), limit,
                 q.attributes().isEmpty() ? new String[] {ALL_USER_ATTRIBUTES} : q.attributes().toArray(String[]::new));
@@ -162,7 +162,7 @@ public class QueryService {
         final long n;
         try {
             n = Long.parseLong(id);
-        } catch (final NumberFormatException e) {
+        } catch (final NumberFormatException _) {
             throw ApiException.notFound("no such saved query");
         }
         if (!saved.delete(n)) {
@@ -179,40 +179,53 @@ public class QueryService {
         if (body == null) {
             throw ApiException.badRequest("missing query");
         }
-        final String base = text(body.get(JSON_BASE_DN)) == null ? ldap.baseDn() : text(body.get(JSON_BASE_DN));
+        final String base = textOr(body.get(JSON_BASE_DN), ldap.baseDn());
         if (!DN.isValidDN(base) || !DnUtil.isWithin(base, ldap.baseDn())) {
             throw ApiException.badRequest("the base DN must be " + ldap.baseDn() + " or below it");
         }
-        final String scopeName = text(body.get(JSON_SCOPE)) == null ? SCOPE_SUB : text(body.get(JSON_SCOPE));
-        final SearchScope scope = switch (scopeName.toLowerCase(Locale.ROOT)) {
+        return new Request(base, scope(textOr(body.get(JSON_SCOPE), SCOPE_SUB)),
+                filter(textOr(body.get(JSON_FILTER), ANY_ENTRY)), attributes(body.get(JSON_ATTRIBUTES)));
+    }
+
+    private static SearchScope scope(final String name) {
+        return switch (name.toLowerCase(Locale.ROOT)) {
             case SCOPE_BASE -> SearchScope.BASE;
             case SCOPE_ONE -> SearchScope.ONE;
             case SCOPE_SUB -> SearchScope.SUB;
             default -> throw ApiException.badRequest("scope must be base, one or sub");
         };
-        final String filterText = text(body.get(JSON_FILTER)) == null ? ANY_ENTRY : text(body.get(JSON_FILTER));
-        final Filter filter;
+    }
+
+    private static Filter filter(final String text) {
         try {
-            filter = Filter.create(filterText);
+            return Filter.create(text);
         } catch (final LDAPException e) {
             throw ApiException.badRequest("filter: " + e.getMessage());
         }
-        final List<String> attrs = new ArrayList<>();
-        if (body.get(JSON_ATTRIBUTES) instanceof final List<?> list) {
-            for (final Object o : list) {
-                final String a = text(o);
-                if (a != null && !attrs.contains(a)) {
-                    attrs.add(a);
-                }
-            }
-        } else if (text(body.get(JSON_ATTRIBUTES)) != null) {
-            for (final String a : text(body.get(JSON_ATTRIBUTES)).split(LIST_SEPARATOR)) {
-                if (!a.isBlank() && !attrs.contains(a)) {
-                    attrs.add(a);
-                }
+    }
+
+    /** The attributes to return: a JSON list, or one comma-separated string; repeats left out. */
+    private static List<String> attributes(final Object given) {
+        final List<String> names = new ArrayList<>();
+        if (given instanceof final List<?> list) {
+            list.stream().map(QueryService::text).forEach(a -> addOnce(names, a));
+        } else if (text(given) != null) {
+            for (final String a : text(given).split(LIST_SEPARATOR)) {
+                addOnce(names, a.isBlank() ? null : a);
             }
         }
-        return new Request(base, scope, filter, attrs);
+        return names;
+    }
+
+    private static void addOnce(final List<String> names, final String a) {
+        if (a != null && !names.contains(a)) {
+            names.add(a);
+        }
+    }
+
+    private static String textOr(final Object o, final String fallback) {
+        final String s = text(o);
+        return s == null ? fallback : s;
     }
 
     private static String text(final Object o) {
@@ -226,7 +239,7 @@ public class QueryService {
         }
         try {
             return o == null ? fallback : Integer.parseInt(String.valueOf(o).trim());
-        } catch (final NumberFormatException e) {
+        } catch (final NumberFormatException _) {
             return fallback;
         }
     }

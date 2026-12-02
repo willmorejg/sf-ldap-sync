@@ -148,7 +148,7 @@ public final class AuthorizeResource {
     @APIResponse(responseCode = "303", description = "Signed in: redirect to redirect_uri with code and state")
     public Response submit(@FormParam(FORM_REQUEST_ID) final String requestId,
                            @FormParam(PARAM_USERNAME) final String username,
-                           @FormParam(PARAM_PASSWORD) String password,
+                           @FormParam(PARAM_PASSWORD) final String password,
                            @FormParam(FORM_NEW_PASSWORD) final String newPassword,
                            @FormParam(FORM_CONFIRM_PASSWORD) final String confirmPassword) throws LDAPException {
         final PendingLogin pending = store.login(requestId);
@@ -165,23 +165,17 @@ public final class AuthorizeResource {
         }
 
         if (newPassword != null) { // the change-password form
-            if (!newPassword.equals(confirmPassword)) {
-                return page(client, requestId, username, "The new passwords do not match.", true);
+            final String refused = changePassword(user, password, newPassword, confirmPassword);
+            if (refused != null) {
+                return page(client, requestId, username, refused, true);
             }
-            if (newPassword.equals(password)) {
-                return page(client, requestId, username, "Choose a password different from the current one.", true);
-            }
-            final Directory.ChangeOutcome changed = directory.changePassword(user, password, newPassword);
-            if (!changed.ok()) {
-                return page(client, requestId, username, changed.message(), true);
-            }
-            LOG.infof("%s changed their password at sign-in", user.uid());
-            password = newPassword;
         }
 
-        final BindOutcome outcome = directory.authenticate(user, password);
+        final BindOutcome outcome = directory.authenticate(user, newPassword != null ? newPassword : password);
         switch (outcome) {
-            case OK -> { }
+            case OK -> {
+                // signed in: go on to the authorization code below
+            }
             case MUST_CHANGE -> {
                 return page(client, requestId, username,
                         "Your password was reset by an administrator. Choose a new password to continue.", true);
@@ -209,6 +203,23 @@ public final class AuthorizeResource {
             ub.queryParam(PARAM_STATE, pending.state());
         }
         return Response.seeOther(ub.build()).cacheControl(noStore()).build();
+    }
+
+    /** Changes the password from the login page's change form; the reason it was refused, or null. */
+    private String changePassword(final User user, final String current, final String newPassword,
+                                  final String confirmPassword) throws LDAPException {
+        if (!newPassword.equals(confirmPassword)) {
+            return "The new passwords do not match.";
+        }
+        if (newPassword.equals(current)) {
+            return "Choose a password different from the current one.";
+        }
+        final Directory.ChangeOutcome changed = directory.changePassword(user, current, newPassword);
+        if (!changed.ok()) {
+            return changed.message();
+        }
+        LOG.infof("%s changed their password at sign-in", user.uid());
+        return null;
     }
 
     private Response page(final Client client, final String requestId, final String username, final String message,

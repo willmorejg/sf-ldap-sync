@@ -106,7 +106,7 @@ public class TokenService {
     public JwtClaims verifyAccess(final String token) {
         try {
             return accessConsumer.processToClaims(token);
-        } catch (final InvalidJwtException | RuntimeException e) {
+        } catch (final InvalidJwtException | RuntimeException _) {
             throw new OAuthException(401, ERROR_INVALID_TOKEN, "invalid access token");
         }
     }
@@ -169,7 +169,7 @@ public class TokenService {
             final JwtClaims c = refreshConsumer.processToClaims(token);
             return new Refresh(c.getSubject(), c.getStringClaimValue(CLAIM_CLIENT_ID),
                     Instant.ofEpochSecond(c.getClaimValue(CLAIM_AUTH_TIME, Long.class)));
-        } catch (final InvalidJwtException | MalformedClaimException | RuntimeException e) {
+        } catch (final InvalidJwtException | MalformedClaimException | RuntimeException _) {
             throw OAuthException.invalidGrant("invalid refresh token");
         }
     }

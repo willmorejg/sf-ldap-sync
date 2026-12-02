@@ -64,7 +64,7 @@ public class SyncGuard {
     private static String subject(final JwtClaims claims) {
         try {
             return claims.getSubject();
-        } catch (final MalformedClaimException e) {
+        } catch (final MalformedClaimException _) {
             return null;
         }
     }

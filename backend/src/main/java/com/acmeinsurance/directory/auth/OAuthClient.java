@@ -112,7 +112,7 @@ public class OAuthClient {
         try {
             return new Tokens(access, (String) body.get(PARAM_REFRESH_TOKEN), claims,
                     Instant.ofEpochSecond(claims.getExpirationTime().getValue()));
-        } catch (final MalformedClaimException e) {
+        } catch (final MalformedClaimException _) {
             throw new ApiException(401, SIGN_IN_FAILED, "access token without exp");
         }
     }

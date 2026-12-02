@@ -74,14 +74,14 @@ public class AuditLog {
         this.db = db;
     }
 
-    public void record(final String actor, final String action, final String kind, final String dn,
-                       final String details) {
-        record(Instant.now(), actor, action, kind, dn, details);
+    public void log(final String actor, final String action, final String kind, final String dn,
+                    final String details) {
+        logAt(Instant.now(), actor, action, kind, dn, details);
     }
 
-    /** As {@link #record(String, String, String, String, String)}, at a given time (for tests). */
-    synchronized void record(final Instant at, final String actor, final String action, final String kind,
-                             final String dn, final String details) {
+    /** As {@link #log(String, String, String, String, String)}, at a given time (for tests). */
+    synchronized void logAt(final Instant at, final String actor, final String action, final String kind,
+                            final String dn, final String details) {
         try (Connection c = db.connect();
              PreparedStatement s = c.prepareStatement(INSERT)) {
             s.setString(1, at.toString());
@@ -139,12 +139,13 @@ public class AuditLog {
             args.add(SECONDS.format(end.truncatedTo(ChronoUnit.SECONDS)));
         }
         final String sql = SELECT + (where.isEmpty() ? "" : WHERE + String.join(AND, where)) + NEWEST_FIRST;
-        try (Connection c = db.connect(); PreparedStatement s = c.prepareStatement(sql)) {
+        // sql is built only from the constant clauses above; every value given is a bound ? parameter.
+        try (Connection c = db.connect(); PreparedStatement s = c.prepareStatement(sql)) { // NOSONAR java:S2077
             int i = 1;
             for (final String a : args) {
                 s.setString(i++, a);
             }
-            s.setInt(i, Math.max(1, Math.min(limit == null ? DEFAULT_LIMIT : limit, MAX_LIMIT)));
+            s.setInt(i, Math.clamp(limit == null ? DEFAULT_LIMIT : limit, 1, MAX_LIMIT));
             final List<Map<String, Object>> out = new ArrayList<>();
             try (ResultSet r = s.executeQuery()) {
                 while (r.next()) {
@@ -173,7 +174,7 @@ public class AuditLog {
         }
         try {
             return Instant.parse(value.trim());
-        } catch (final DateTimeParseException e) {
+        } catch (final DateTimeParseException _) {
             throw ApiException.badRequest(name + " must be an ISO-8601 instant, like 2026-12-01T09:00:00Z.");
         }
     }

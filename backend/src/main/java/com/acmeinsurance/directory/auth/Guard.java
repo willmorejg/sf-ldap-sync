@@ -74,7 +74,7 @@ public class Guard {
         if (s.accessExpires().minus(REFRESH_BEFORE).isBefore(now)) {
             try {
                 flow.apply(s, oauth.refresh(s.refreshToken()));
-            } catch (final ApiException e) {
+            } catch (final ApiException _) {
                 sessions.remove(s.id());
                 throw new ApiException(401, ERROR_SIGN_IN_REQUIRED, "Your session has ended; please sign in again");
             }

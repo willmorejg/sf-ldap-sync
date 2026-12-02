@@ -25,6 +25,8 @@ import jakarta.inject.Singleton;
  * Angular app for its own deep links (a GET for /people/agent, with no dot and not a
  * server path, is served /index.html, and the app's router takes it from there).
  */
+// @Singleton, not @ApplicationScoped: Vert.x route filters need no client proxy, and a proxy would stop the
+// class being final. It holds only constants.
 @Singleton
 public final class WebFilters {
 

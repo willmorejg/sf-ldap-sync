@@ -75,6 +75,8 @@ import jakarta.inject.Singleton;
  * book tree and clients, and the reference data (underwriting companies, features
  * and permissions). The Angular forms are built from these definitions.
  */
+// @Singleton, not @ApplicationScoped: built once from config and never changed, so no client proxy is needed,
+// and without one the class can stay final.
 @Singleton
 public final class Kinds {
 
@@ -85,7 +87,11 @@ public final class Kinds {
     private static final String REFERENCE = "Reference data";
     private static final String SF_ID_HELP = "Set by the Salesforce sync";
 
-    private final Map<String, KindDef> kinds = new LinkedHashMap<>();
+    /** What a kind is called: its ID, a label for one, a label for many, and a sentence on what it is. */
+    private record Names(String id, String label, String plural, String description) {
+    }
+
+    private final Map<String, KindDef> byId = new LinkedHashMap<>();
 
     public Kinds(final DirectoryConfig cfg) {
         final FieldDef accounts = FieldDef.dnList(ACME_ACCOUNT_DN, "Account access", ACCOUNT_KINDS,
@@ -95,56 +101,59 @@ public final class Kinds {
         final FieldDef policies = FieldDef.list(ACME_POLICY_NUMBER, "Policy numbers", "One policy number per line");
         final FieldDef title = FieldDef.text(TITLE, "Job title");
 
-        person(KIND_MEMBER, "Member", "Members", "Insureds: they see their own policies", USER_TYPE_MEMBER,
-                RDN_MEMBERS, null, List.of(OC_ACME_MEMBER_ACCESS), List.of(policies), Set.of());
-        person(KIND_AGENT, "Agent", "Agents", "Brokers and agents, mostly maintained from Salesforce",
+        person(new Names(KIND_MEMBER, "Member", "Members", "Insureds: they see their own policies"),
+                USER_TYPE_MEMBER, RDN_MEMBERS, null, List.of(OC_ACME_MEMBER_ACCESS), List.of(policies), Set.of());
+        person(new Names(KIND_AGENT, "Agent", "Agents", "Brokers and agents, mostly maintained from Salesforce"),
                 USER_TYPE_AGENT, RDN_AGENTS, RDN_POLICY_AGENTS, List.of(OC_ACME_ACCOUNT_ACCESS, OC_ACME_FEATURE_ACCESS),
                 List.of(title, accounts, features, FieldDef.readOnly(ACME_SALESFORCE_ID, "Salesforce ID",
                         SF_ID_HELP)),
                 // The Salesforce sync never touches feature grants.
                 Set.of(ACME_FEATURE_DN));
-        person(KIND_INTERNAL, "Internal user", "Internal users", "Home office staff", USER_TYPE_INTERNAL,
-                RDN_INTERNAL, RDN_POLICY_INTERNAL, List.of(OC_ACME_FEATURE_ACCESS, OC_ACME_ACCOUNT_ACCESS),
+        person(new Names(KIND_INTERNAL, "Internal user", "Internal users", "Home office staff"),
+                USER_TYPE_INTERNAL, RDN_INTERNAL, RDN_POLICY_INTERNAL,
+                List.of(OC_ACME_FEATURE_ACCESS, OC_ACME_ACCOUNT_ACCESS),
                 List.of(title, FieldDef.text(EMPLOYEE_NUMBER, "Employee number"),
                         FieldDef.text(DEPARTMENT_NUMBER, "Department"), features, accounts), Set.of());
-        person(KIND_OTHER, "Other user", "Other users", "Auditors, partners and anyone else", USER_TYPE_OTHER,
-                RDN_OTHER, null, List.of(OC_ACME_FEATURE_ACCESS, OC_ACME_ACCOUNT_ACCESS, OC_ACME_MEMBER_ACCESS),
+        person(new Names(KIND_OTHER, "Other user", "Other users", "Auditors, partners and anyone else"),
+                USER_TYPE_OTHER, RDN_OTHER, null,
+                List.of(OC_ACME_FEATURE_ACCESS, OC_ACME_ACCOUNT_ACCESS, OC_ACME_MEMBER_ACCESS),
                 List.of(title, features, accounts, policies), Set.of());
 
         final FieldDef sfId = FieldDef.readOnly(ACME_SALESFORCE_ID, "Salesforce ID", SF_ID_HELP);
-        account(KIND_AGENCY, "Agency", "Agencies", "Brokers and MGAs: the top of the account tree",
+        account(new Names(KIND_AGENCY, "Agency", "Agencies", "Brokers and MGAs: the top of the account tree"),
                 OC_ACME_AGENCY_ACCOUNT, RDN_AGENCIES + "," + RDN_ACCOUNTS, null, KIND_AGREEMENT, List.of(sfId),
                 Set.of());
-        account(KIND_AGREEMENT, "Agreement", "Agreements", "Contracts or product lines within an agency",
+        account(new Names(KIND_AGREEMENT, "Agreement", "Agreements", "Contracts or product lines within an agency"),
                 OC_ACME_AGREEMENT_ACCOUNT, null, KIND_AGENCY, KIND_BOOK,
                 List.of(FieldDef.dn(ACME_UNDERWRITING_COMPANY_DN, "Underwriting company",
                         List.of(KIND_UNDERWRITING_COMPANY), null), sfId),
                 cfg.salesforceManagesUnderwritingCompany() ? Set.of() : Set.of(ACME_UNDERWRITING_COMPANY_DN));
-        account(KIND_BOOK, "Book", "Books", "Portfolios of policies within an agreement", OC_ACME_BOOK_ACCOUNT,
-                null, KIND_AGREEMENT, null, List.of(sfId), Set.of());
-        account(KIND_CLIENT, "Client", "Clients", "Internally generated client IDs, outside the agency tree",
+        account(new Names(KIND_BOOK, "Book", "Books", "Portfolios of policies within an agreement"),
+                OC_ACME_BOOK_ACCOUNT, null, KIND_AGREEMENT, null, List.of(sfId), Set.of());
+        account(new Names(KIND_CLIENT, "Client", "Clients", "Internally generated client IDs, outside the agency tree"),
                 OC_ACME_CLIENT_ACCOUNT, RDN_CLIENTS + "," + RDN_ACCOUNTS, null, null, List.of(), Set.of());
 
-        reference(KIND_UNDERWRITING_COMPANY, "Underwriting company", "Underwriting companies",
-                "The companies an agreement may name", OC_ACME_UNDERWRITING_COMPANY, RDN_UNDERWRITING_COMPANIES,
+        reference(new Names(KIND_UNDERWRITING_COMPANY, "Underwriting company", "Underwriting companies",
+                "The companies an agreement may name"), OC_ACME_UNDERWRITING_COMPANY, RDN_UNDERWRITING_COMPANIES,
                 null, null);
-        reference(KIND_FEATURE, "Feature", "Features", "Application features; granting one grants its permissions",
-                OC_ACME_FEATURE, RDN_FEATURES, null, KIND_PERMISSION);
-        reference(KIND_PERMISSION, "Permission", "Permissions", "One permission within a feature",
+        reference(new Names(KIND_FEATURE, "Feature", "Features",
+                "Application features; granting one grants its permissions"), OC_ACME_FEATURE, RDN_FEATURES, null,
+                KIND_PERMISSION);
+        reference(new Names(KIND_PERMISSION, "Permission", "Permissions", "One permission within a feature"),
                 OC_ACME_PERMISSION, null, KIND_FEATURE, null);
     }
 
     public Collection<KindDef> all() {
-        return kinds.values();
+        return byId.values();
     }
 
     public Optional<KindDef> find(final String id) {
-        return Optional.ofNullable(id == null ? null : kinds.get(id));
+        return Optional.ofNullable(id == null ? null : byId.get(id));
     }
 
-    private void person(final String id, final String label, final String plural, final String description,
-                        final String userType, final String rdn, final String policy, final List<String> access,
-                        final List<FieldDef> extra, final Set<String> editableWhenSalesforce) {
+    private void person(final Names n, final String userType, final String rdn, final String policy,
+                        final List<String> access, final List<FieldDef> extra,
+                        final Set<String> editableWhenSalesforce) {
         final List<FieldDef> fields = new ArrayList<>(List.of(
                 FieldDef.required(UID, "User name").withHelp("Sign-in name; cannot be changed later"),
                 FieldDef.text(GIVEN_NAME, "First name"),
@@ -157,30 +166,31 @@ public final class Kinds {
         fields.addAll(extra);
         final List<String> classes = new ArrayList<>(List.of(OC_INET_ORG_PERSON, OC_ACME_USER));
         classes.addAll(access);
-        kinds.put(id, new KindDef(id, label, plural, PEOPLE, description, OC_INET_ORG_PERSON, List.copyOf(classes),
-                UID, rdn + "," + RDN_PEOPLE, null, null, true, userType, policy, List.copyOf(fields),
+        byId.put(n.id(), new KindDef(n.id(), n.label(), n.plural(), PEOPLE, n.description(), OC_INET_ORG_PERSON,
+                List.copyOf(classes), UID, rdn + "," + RDN_PEOPLE, null, null, true, userType, policy,
+                List.copyOf(fields),
                 editableWhenSalesforce));
     }
 
-    private void account(final String id, final String label, final String plural, final String description,
-                         final String objectClass, final String baseRdn, final String parent, final String child,
-                         final List<FieldDef> extra, final Set<String> editableWhenSalesforce) {
+    private void account(final Names n, final String objectClass, final String baseRdn, final String parent,
+                         final String child, final List<FieldDef> extra, final Set<String> editableWhenSalesforce) {
         final List<FieldDef> fields = new ArrayList<>(List.of(
                 FieldDef.required(CN, "Account number").withHelp("Cannot be changed later"),
                 FieldDef.text(DISPLAY_NAME, "Name"),
                 FieldDef.text(DESCRIPTION, "Description")));
         fields.addAll(extra);
-        kinds.put(id, new KindDef(id, label, plural, ACCOUNTS, description, objectClass, List.of(objectClass), CN,
-                baseRdn, parent, child, true, null, null, List.copyOf(fields), editableWhenSalesforce));
+        byId.put(n.id(), new KindDef(n.id(), n.label(), n.plural(), ACCOUNTS, n.description(), objectClass,
+                List.of(objectClass), CN, baseRdn, parent, child, true, null, null, List.copyOf(fields),
+                editableWhenSalesforce));
     }
 
-    private void reference(final String id, final String label, final String plural, final String description,
-                           final String objectClass, final String baseRdn, final String parent, final String child) {
+    private void reference(final Names n, final String objectClass, final String baseRdn, final String parent,
+                           final String child) {
         final List<FieldDef> fields = List.of(
                 FieldDef.required(CN, "Name").withHelp("Cannot be changed later"),
                 FieldDef.text(DISPLAY_NAME, "Display name"),
                 FieldDef.text(DESCRIPTION, "Description"));
-        kinds.put(id, new KindDef(id, label, plural, REFERENCE, description, objectClass, List.of(objectClass), CN,
-                baseRdn, parent, child, false, null, null, fields, Set.of()));
+        byId.put(n.id(), new KindDef(n.id(), n.label(), n.plural(), REFERENCE, n.description(), objectClass,
+                List.of(objectClass), CN, baseRdn, parent, child, false, null, null, fields, Set.of()));
     }
 }

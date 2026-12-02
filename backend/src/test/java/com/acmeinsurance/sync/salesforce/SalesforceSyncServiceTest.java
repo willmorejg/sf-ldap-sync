@@ -28,7 +28,6 @@ import com.acmeinsurance.common.Constants;
 import com.acmeinsurance.sync.SyncConfig;
 import com.acmeinsurance.sync.core.SalesforceIds;
 import com.acmeinsurance.sync.ldap.LdapDirectory;
-import com.acmeinsurance.sync.ldap.PersonWriter;
 import com.acmeinsurance.common.testsupport.TestDirectory;
 import com.unboundid.ldap.sdk.Modification;
 import com.unboundid.ldap.sdk.ModificationType;

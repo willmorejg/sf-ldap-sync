@@ -195,6 +195,9 @@ SonarCloud analyses `backend/` from `.github/workflows/scan.yml` (`./gradlew bui
 JaCoCo 0.8.14 (the first release for Java 25 class files): `test` is finalized by `jacocoTestReport`, and the XML path is
 set as `sonar.coverage.jacoco.xmlReportPaths`. Locally 65.6% of lines (2026-11-21; the token service and InsureDirectory
 are analysed now too, and their HTTP paths are less covered than the sync's 83.8%).
+Keep new code clear of the rules PR 2 fixed (2026-12-02): an unused catch variable is `_`; at most 7 parameters
+(group related ones in a record, as `Kinds.Names`); cognitive complexity at most 15 (extract helpers); one throwing
+call per `assertThrows` lambda (build the arguments first). The one `NOSONAR` (`AuditLog.recent`, S2077) says why.
 
 ## OpenAPI
 The backend serves two documents. Keep both; Quarkus cannot merge YAML DSL routes into its own.

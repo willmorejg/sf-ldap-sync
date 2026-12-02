@@ -51,7 +51,7 @@ public class ApiErrors {
             }
         } else if (t instanceof IllegalArgumentException) {
             status = 400;
-            error = ApiException.BAD_REQUEST;
+            error = ApiException.CODE_BAD_REQUEST;
             message = t.getMessage();
         } else {
             LOG.error("request failed", t);

@@ -136,6 +136,7 @@ public class EntryService {
     private static final String PASSWORD_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
     private static final String ACTOR_UNKNOWN = "unknown";
     /** Audit log actions. */
+    private static final String IS_REQUIRED = " is required";
     private static final String ACTION_CREATE = "create";
     private static final String ACTION_UPDATE = "update";
     private static final String ACTION_DELETE = "delete";
@@ -247,7 +248,7 @@ public class EntryService {
         final Map<String, List<String>> values = values(k, body);
         for (final FieldDef f : k.fields()) {
             if (f.required() && values.getOrDefault(f.attribute(), List.of()).isEmpty()) {
-                throw ApiException.badRequest(f.label() + " is required");
+                throw ApiException.badRequest(f.label() + IS_REQUIRED);
             }
         }
         if (k.person() && values.getOrDefault(CN, List.of()).isEmpty()) {
@@ -276,7 +277,7 @@ public class EntryService {
             }
         }
         ldap.add(e);
-        audit.record(actor(session), ACTION_CREATE, k.id(), dn.toString(), "attributes: " + String.join(", ",
+        audit.log(actor(session), ACTION_CREATE, k.id(), dn.toString(), "attributes: " + String.join(", ",
                 values.entrySet().stream().filter(x -> !x.getValue().isEmpty()).map(Map.Entry::getKey).toList()));
         return view(k, load(k, Ids.encode(dn.toString())));
     }
@@ -309,7 +310,7 @@ public class EntryService {
                 throw ApiException.badRequest(f.label() + " cannot be changed");
             }
             if (f.required() && w.getValue().isEmpty()) {
-                throw ApiException.badRequest(f.label() + " is required");
+                throw ApiException.badRequest(f.label() + IS_REQUIRED);
             }
             if (!editable.contains(f.attribute())) {
                 throw ApiException.conflict(f.label() + " is maintained by " + sourceName(owner)
@@ -322,7 +323,7 @@ public class EntryService {
         }
         if (!mods.isEmpty()) {
             ldap.modify(e.getDN(), mods);
-            audit.record(actor(session), ACTION_UPDATE, k.id(), e.getDN(), "changed: " + String.join(", ", changed));
+            audit.log(actor(session), ACTION_UPDATE, k.id(), e.getDN(), "changed: " + String.join(", ", changed));
         }
         return view(k, load(k, id));
     }
@@ -338,7 +339,7 @@ public class EntryService {
                     + "; remove it there, or the next sync recreates it");
         }
         ldap.delete(e.getDN());
-        audit.record(actor(session), ACTION_DELETE, k.id(), e.getDN(), null);
+        audit.log(actor(session), ACTION_DELETE, k.id(), e.getDN(), null);
         return Map.of(JSON_DELETED, true, JSON_DN, e.getDN());
     }
 
@@ -351,7 +352,7 @@ public class EntryService {
         if (!PERMANENT_LOCK.equals(e.getAttributeValue(PWD_ACCOUNT_LOCKED_TIME))) {
             ldap.modify(e.getDN(), List.of(
                     new Modification(ModificationType.REPLACE, PWD_ACCOUNT_LOCKED_TIME, PERMANENT_LOCK)));
-            audit.record(actor(session), ACTION_LOCK, k.id(), e.getDN(), null);
+            audit.log(actor(session), ACTION_LOCK, k.id(), e.getDN(), null);
         }
         return view(k, load(k, id));
     }
@@ -375,7 +376,7 @@ public class EntryService {
         }
         if (!mods.isEmpty()) {
             ldap.modify(e.getDN(), mods);
-            audit.record(actor(session), ACTION_UNLOCK, k.id(), e.getDN(), null);
+            audit.log(actor(session), ACTION_UNLOCK, k.id(), e.getDN(), null);
         }
         return view(k, load(k, id));
     }
@@ -395,7 +396,7 @@ public class EntryService {
         ldap.modify(e.getDN(), List.of(
                 new Modification(ModificationType.REPLACE, USER_PASSWORD, password),
                 new Modification(ModificationType.REPLACE, PWD_RESET, LDAP_TRUE)));
-        audit.record(actor(session), ACTION_PASSWORD_RESET, k.id(), e.getDN(), null);
+        audit.log(actor(session), ACTION_PASSWORD_RESET, k.id(), e.getDN(), null);
         final Map<String, Object> out = new LinkedHashMap<>();
         out.put(JSON_TEMPORARY_PASSWORD, password);
         out.put(JSON_ENTRY, view(k, load(k, id)));
@@ -472,7 +473,7 @@ public class EntryService {
         return p != null && p.hasObjectClass(kind(k.parentKind()).structuralClass());
     }
 
-    private Map<String, Object> summary(final KindDef k, final SearchResultEntry e) throws LDAPException {
+    private Map<String, Object> summary(final KindDef k, final SearchResultEntry e) {
         final Map<String, Object> m = new LinkedHashMap<>();
         m.put(JSON_ID, Ids.encode(e.getDN()));
         m.put(JSON_DN, e.getDN());
@@ -557,7 +558,7 @@ public class EntryService {
                 }
             }
             return d.getRDN() == null ? dn : d.getRDN().getAttributeValues()[0];
-        } catch (final LDAPException e) {
+        } catch (final LDAPException _) {
             return dn;
         }
     }
@@ -602,31 +603,38 @@ public class EntryService {
             final String name = String.valueOf(a.getKey());
             final FieldDef f = k.field(name).orElseThrow(() -> ApiException.badRequest(
                     k.label() + " has no field " + name));
-            if (f.type() == FieldType.READONLY) {
-                continue;
+            if (f.type() != FieldType.READONLY) {
+                out.put(f.attribute(), fieldValues(f, a.getValue()));
             }
-            final List<String> vals = new ArrayList<>();
-            final Collection<?> raw = a.getValue() instanceof final Collection<?> c ? c
-                    : a.getValue() == null ? List.of() : List.of(a.getValue());
-            for (final Object o : raw) {
-                final String v = o == null ? "" : String.valueOf(o).trim();
-                if (!v.isEmpty() && !vals.contains(v)) {
-                    vals.add(v);
-                }
-            }
-            if (!f.multiValued() && vals.size() > 1) {
-                throw ApiException.badRequest(f.label() + " takes one value");
-            }
-            if (f.isDn()) {
-                for (final String v : vals) {
-                    if (!DN.isValidDN(v)) {
-                        throw ApiException.badRequest(f.label() + ": not a DN: " + v);
-                    }
-                }
-            }
-            out.put(f.attribute(), vals);
         }
         return out;
+    }
+
+    /** One field's values from the request: one value or a list, trimmed, without empties or repeats. */
+    private static List<String> fieldValues(final FieldDef f, final Object given) {
+        final List<String> vals = new ArrayList<>();
+        for (final Object o : asCollection(given)) {
+            final String v = o == null ? "" : String.valueOf(o).trim();
+            if (!v.isEmpty() && !vals.contains(v)) {
+                vals.add(v);
+            }
+        }
+        if (!f.multiValued() && vals.size() > 1) {
+            throw ApiException.badRequest(f.label() + " takes one value");
+        }
+        for (final String v : vals) {
+            if (f.isDn() && !DN.isValidDN(v)) {
+                throw ApiException.badRequest(f.label() + ": not a DN: " + v);
+            }
+        }
+        return vals;
+    }
+
+    private static Collection<?> asCollection(final Object given) {
+        if (given instanceof final Collection<?> c) {
+            return c;
+        }
+        return given == null ? List.of() : List.of(given);
     }
 
     private static List<String> values(final SearchResultEntry e, final String attr) {
@@ -651,7 +659,7 @@ public class EntryService {
     private static String normalize(final String dn) {
         try {
             return new DN(dn).toNormalizedString();
-        } catch (final LDAPException e) {
+        } catch (final LDAPException _) {
             return dn;
         }
     }
@@ -662,7 +670,7 @@ public class EntryService {
 
     private static String single(final List<String> vals, final String attr) {
         if (vals == null || vals.isEmpty()) {
-            throw ApiException.badRequest(attr + " is required");
+            throw ApiException.badRequest(attr + IS_REQUIRED);
         }
         return vals.getFirst();
     }

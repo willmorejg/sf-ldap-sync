@@ -5,9 +5,10 @@ public final class ApiException extends RuntimeException {
 
     private static final long serialVersionUID = 1L;
 
-    public static final String BAD_REQUEST = "bad_request";
-    public static final String NOT_FOUND = "not_found";
-    public static final String CONFLICT = "conflict";
+    /** Values of the "error" field; named CODE_* so they cannot be mistaken for the factory methods. */
+    public static final String CODE_BAD_REQUEST = "bad_request";
+    public static final String CODE_NOT_FOUND = "not_found";
+    public static final String CODE_CONFLICT = "conflict";
 
     private final int status;
     private final String error;
@@ -26,15 +27,15 @@ public final class ApiException extends RuntimeException {
     }
 
     public static ApiException badRequest(final String message) {
-        return new ApiException(400, BAD_REQUEST, message);
+        return new ApiException(400, CODE_BAD_REQUEST, message);
     }
 
     public static ApiException notFound(final String message) {
-        return new ApiException(404, NOT_FOUND, message);
+        return new ApiException(404, CODE_NOT_FOUND, message);
     }
 
     public static ApiException conflict(final String message) {
-        return new ApiException(409, CONFLICT, message);
+        return new ApiException(409, CODE_CONFLICT, message);
     }
 
     public int status() {

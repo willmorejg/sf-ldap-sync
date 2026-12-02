@@ -75,8 +75,9 @@ public class Database {
         try (Connection c = DriverManager.getConnection(url); Statement s = c.createStatement()) {
             s.execute("PRAGMA journal_mode=WAL");
             for (final String sql : SCHEMA) {
-                s.execute(sql);
+                s.addBatch(sql);
             }
+            s.executeBatch();
         }
         LOG.infof("SQLite database: %s", file);
     }

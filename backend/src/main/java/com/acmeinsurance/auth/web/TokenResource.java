@@ -23,6 +23,7 @@ import static com.acmeinsurance.common.Constants.PRAGMA_NO_CACHE;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
+import java.util.List;
 import java.util.Map;
 
 import org.eclipse.microprofile.openapi.annotations.Operation;
@@ -83,9 +84,9 @@ public final class TokenResource {
     public Response token(@Parameter(hidden = true) @HeaderParam(HEADER_AUTHORIZATION) final String authorization,
                           final MultivaluedMap<String, String> form)
             throws LDAPException {
-        for (String name : form.keySet()) {
-            if (form.get(name).size() > 1) {
-                throw OAuthException.invalidRequest("parameter " + name + " repeated");
+        for (final Map.Entry<String, List<String>> p : form.entrySet()) {
+            if (p.getValue().size() > 1) {
+                throw OAuthException.invalidRequest("parameter " + p.getKey() + " repeated");
             }
         }
         final Client client = authenticateClient(authorization, form);
@@ -123,7 +124,7 @@ public final class TokenResource {
             try {
                 decoded = new String(Base64.getDecoder().decode(authorization.substring(basicPrefix.length()).trim()),
                         StandardCharsets.UTF_8);
-            } catch (final IllegalArgumentException e) {
+            } catch (final IllegalArgumentException _) {
                 throw new OAuthException(401, ERROR_INVALID_CLIENT, null, true);
             }
             final int colon = decoded.indexOf(':');

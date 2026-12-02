@@ -71,10 +71,13 @@ class QueryServiceTest {
 
     @Test
     void validatesTheRequest() {
-        assertThrows(ApiException.class, () -> queries.run(Map.of("baseDn", "dc=example,dc=com", "filter", "(a=b)")));
-        assertThrows(ApiException.class, () -> queries.run(Map.of("baseDn", TestDirectory.BASE, "filter", "(uid=")));
-        assertThrows(ApiException.class, () -> queries.run(Map.of("baseDn", TestDirectory.BASE, "scope", "deep",
-                "filter", "(uid=x)")));
+        final Map<String, Object> outsideTheBase = Map.of("baseDn", "dc=example,dc=com", "filter", "(a=b)");
+        final Map<String, Object> badFilter = Map.of("baseDn", TestDirectory.BASE, "filter", "(uid=");
+        final Map<String, Object> badScope = Map.of("baseDn", TestDirectory.BASE, "scope", "deep",
+                "filter", "(uid=x)");
+        assertThrows(ApiException.class, () -> queries.run(outsideTheBase));
+        assertThrows(ApiException.class, () -> queries.run(badFilter));
+        assertThrows(ApiException.class, () -> queries.run(badScope));
     }
 
     @Test
@@ -85,7 +88,8 @@ class QueryServiceTest {
                 "ou=people," + TestDirectory.BASE, "scope", "sub", "filter", "(acmeUserType=agent)"));
         assertEquals(1, queries.savedQueries().size());
         assertEquals("dev1", q.createdBy());
-        assertThrows(ApiException.class, () -> queries.save(s, Map.of("name", "Bad", "filter", "(")));
+        final Map<String, Object> bad = Map.of("name", "Bad", "filter", "(");
+        assertThrows(ApiException.class, () -> queries.save(s, bad));
         queries.delete(String.valueOf(q.id()));
         assertTrue(queries.savedQueries().isEmpty());
     }

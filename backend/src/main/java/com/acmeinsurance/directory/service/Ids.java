@@ -21,7 +21,7 @@ public final class Ids {
         }
         try {
             return new String(Base64.getUrlDecoder().decode(id), StandardCharsets.UTF_8);
-        } catch (final IllegalArgumentException e) {
+        } catch (final IllegalArgumentException _) {
             throw ApiException.notFound("no such entry");
         }
     }

@@ -240,7 +240,7 @@ public class SalesforceSyncService {
             final DN target = new DN(p.dn());
             final boolean parentChanged = !DnUtil.sameDn(existing.getParentDNString(), p.parentDn());
             dir.modifyDn(dn, target.getRDNString(), parentChanged ? p.parentDn() : null);
-            r.inc(parentChanged ? key(SCOPE_ACCOUNTS, COUNT_MOVED) : key(SCOPE_ACCOUNTS, COUNT_RENAMED));
+            r.inc(key(SCOPE_ACCOUNTS, parentChanged ? COUNT_MOVED : COUNT_RENAMED));
             dn = p.dn();
         }
         final List<Modification> mods = new ArrayList<>();

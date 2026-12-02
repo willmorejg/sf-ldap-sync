@@ -221,7 +221,7 @@ public class Directory {
         if (changed != null) {
             try {
                 changedAt = StaticUtils.decodeGeneralizedTime(changed).toInstant();
-            } catch (final ParseException ex) {
+            } catch (final ParseException _) {
                 LOG.warnf("%s: unreadable pwdChangedTime %s", e.getDN(), changed);
             }
         }
@@ -239,27 +239,29 @@ public class Directory {
             return BindOutcome.INVALID; // an empty password would be an unauthenticated bind
         }
         try (LDAPConnection c = connect()) {
-            LDAPResult r;
-            try {
-                r = c.bind(new SimpleBindRequest(user.dn(), password,
-                        new DraftBeheraLDAPPasswordPolicy10RequestControl()));
-            } catch (final LDAPException e) {
-                if (policyError(e.toLDAPResult()) == DraftBeheraLDAPPasswordPolicy10ErrorType.PASSWORD_EXPIRED) {
-                    return BindOutcome.EXPIRED;
-                }
-                if (e.getResultCode() != ResultCode.INVALID_CREDENTIALS) {
-                    LOG.warnf("Bind for %s failed: %s", user.dn(), e.getMessage());
-                }
-                return BindOutcome.INVALID;
-            }
-            if (policyError(r) == DraftBeheraLDAPPasswordPolicy10ErrorType.CHANGE_AFTER_RESET) {
-                return BindOutcome.MUST_CHANGE;
-            }
-            return BindOutcome.OK;
+            return bindAs(c, user, password);
         } catch (final LDAPException e) {
             LOG.errorf("Cannot reach the directory to authenticate %s: %s", user.dn(), e.getMessage());
             throw new IllegalStateException("directory unavailable", e);
         }
+    }
+
+    /** Binds on c as the user, with the password policy control, and says how it went. */
+    private static BindOutcome bindAs(final LDAPConnection c, final User user, final String password) {
+        final LDAPResult r;
+        try {
+            r = c.bind(new SimpleBindRequest(user.dn(), password, new DraftBeheraLDAPPasswordPolicy10RequestControl()));
+        } catch (final LDAPException e) {
+            if (policyError(e.toLDAPResult()) == DraftBeheraLDAPPasswordPolicy10ErrorType.PASSWORD_EXPIRED) {
+                return BindOutcome.EXPIRED;
+            }
+            if (e.getResultCode() != ResultCode.INVALID_CREDENTIALS) {
+                LOG.warnf("Bind for %s failed: %s", user.dn(), e.getMessage());
+            }
+            return BindOutcome.INVALID;
+        }
+        return policyError(r) == DraftBeheraLDAPPasswordPolicy10ErrorType.CHANGE_AFTER_RESET
+                ? BindOutcome.MUST_CHANGE : BindOutcome.OK;
     }
 
     /**
@@ -272,9 +274,7 @@ public class Directory {
             return new ChangeOutcome(false, "Invalid username or password.");
         }
         try (LDAPConnection c = connect()) {
-            try {
-                c.bind(new SimpleBindRequest(user.dn(), oldPassword));
-            } catch (final LDAPException e) {
+            if (!binds(c, user.dn(), oldPassword)) {
                 return new ChangeOutcome(false, "Invalid username or password.");
             }
             final LDAPResult r = c.processExtendedOperation(new PasswordModifyExtendedRequest(null, oldPassword,
@@ -296,12 +296,21 @@ public class Directory {
         }
     }
 
+    private static boolean binds(final LDAPConnection c, final String dn, final String password) {
+        try {
+            c.bind(new SimpleBindRequest(dn, password));
+            return true;
+        } catch (final LDAPException _) {
+            return false;
+        }
+    }
+
     private static DraftBeheraLDAPPasswordPolicy10ErrorType policyError(final LDAPResult r) {
         try {
             final DraftBeheraLDAPPasswordPolicy10ResponseControl c =
                     DraftBeheraLDAPPasswordPolicy10ResponseControl.get(r);
             return c == null ? null : c.getErrorType();
-        } catch (final LDAPException e) {
+        } catch (final LDAPException _) {
             return null;
         }
     }
@@ -317,12 +326,10 @@ public class Directory {
         final Map<String, Set<String>> out = new TreeMap<>();
         for (final String value : user.featureDns()) {
             final DN dn = parse(value);
-            if (dn == null || !dn.isDescendantOf(features, false)) {
-                continue;
-            }
-            final SearchResultEntry e = pool().getEntry(dn.toString(), OBJECT_CLASS, CN);
+            final SearchResultEntry e = dn == null || !dn.isDescendantOf(features, false) ? null
+                    : pool().getEntry(dn.toString(), OBJECT_CLASS, CN);
             if (e == null) {
-                continue;
+                continue; // not a feature or permission, or gone
             }
             if (e.hasObjectClass(OC_ACME_FEATURE)) {
                 final Set<String> perms = out.computeIfAbsent(e.getAttributeValue(CN), k -> new TreeSet<>());
@@ -358,12 +365,10 @@ public class Directory {
         final Map<String, String> uw = new TreeMap<>();
         for (final String value : user.accountDns()) {
             final DN dn = parse(value);
-            if (dn == null) {
-                continue;
-            }
-            final SearchResultEntry e = pool().getEntry(dn.toString(), OBJECT_CLASS, ACME_UNDERWRITING_COMPANY_DN);
+            final SearchResultEntry e = dn == null ? null
+                    : pool().getEntry(dn.toString(), OBJECT_CLASS, ACME_UNDERWRITING_COMPANY_DN);
             if (e == null) {
-                continue;
+                continue; // not a DN, or gone
             }
             if (dn.isDescendantOf(agencies, false)) {
                 final String path = path(dn, agencies);
@@ -375,17 +380,22 @@ public class Directory {
                     underwritingCompany(e, uw);
                 } else if (e.hasObjectClass(OC_ACME_BOOK_ACCOUNT)) {
                     bk.add(path);
-                    final SearchResultEntry parent = pool().getEntry(dn.getParentString(), OBJECT_CLASS,
-                            ACME_UNDERWRITING_COMPANY_DN);
-                    if (parent != null && parent.hasObjectClass(OC_ACME_AGREEMENT_ACCOUNT)) {
-                        underwritingCompany(parent, uw);
-                    }
+                    agreementAbove(dn, uw);
                 }
             } else if (dn.isDescendantOf(clientAccounts, false) && e.hasObjectClass(OC_ACME_CLIENT_ACCOUNT)) {
                 cl.add(rdnValue(dn));
             }
         }
         return new Accounts(List.copyOf(ag), List.copyOf(agr), List.copyOf(bk), List.copyOf(cl), Map.copyOf(uw));
+    }
+
+    /** Adds the underwriting company of the agreement a book is in. */
+    private void agreementAbove(final DN book, final Map<String, String> uw) throws LDAPException {
+        final SearchResultEntry parent = pool().getEntry(book.getParentString(), OBJECT_CLASS,
+                ACME_UNDERWRITING_COMPANY_DN);
+        if (parent != null && parent.hasObjectClass(OC_ACME_AGREEMENT_ACCOUNT)) {
+            underwritingCompany(parent, uw);
+        }
     }
 
     /** Adds the underwriting company of every agreement directly under an agency. */
@@ -455,7 +465,7 @@ public class Directory {
         try (LDAPConnection c = connect()) {
             c.bind(client.dn(), secret);
             return true;
-        } catch (final LDAPException e) {
+        } catch (final LDAPException _) {
             return false;
         }
     }
@@ -470,14 +480,14 @@ public class Directory {
         }
     }
 
-    private static DN child(final String rdn, final DN parent) throws LDAPException {
+    private static DN child(final String rdn, final DN parent) {
         return new DN(new RDN(rdn.substring(0, rdn.indexOf('=')), rdn.substring(rdn.indexOf('=') + 1)), parent);
     }
 
     private static DN parse(final String dn) {
         try {
             return new DN(dn);
-        } catch (final LDAPException e) {
+        } catch (final LDAPException _) {
             return null;
         }
     }

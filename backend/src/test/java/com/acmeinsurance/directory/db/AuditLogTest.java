@@ -26,14 +26,14 @@ class AuditLogTest {
     @BeforeEach
     void setUp() {
         audit = new AuditLog(new Database(new TestConfig(tmp.resolve("audit.db").toString(), false)));
-        audit.record(Instant.parse("2026-12-01T09:00:00Z"), "csr.one", "create", "client",
+        audit.logAt(Instant.parse("2026-12-01T09:00:00Z"), "csr.one", "create", "client",
                 "cn=C1,ou=clients,ou=accounts,dc=acmeinsurance,dc=com", "attributes: cn");
         // A fraction of a second: Instant.toString() then sorts after "...:00Z" as text.
-        audit.record(Instant.parse("2026-12-01T10:00:00.500Z"), "CSR.Two", "update", "client",
+        audit.logAt(Instant.parse("2026-12-01T10:00:00.500Z"), "CSR.Two", "update", "client",
                 "cn=C1,ou=clients,ou=accounts,dc=acmeinsurance,dc=com", "changed: description");
-        audit.record(Instant.parse("2026-12-01T10:00:00Z"), "csr.one", "lock", "agent",
+        audit.logAt(Instant.parse("2026-12-01T10:00:00Z"), "csr.one", "lock", "agent",
                 "uid=pdoe,ou=agents,ou=people,dc=acmeinsurance,dc=com", null);
-        audit.record(Instant.parse("2026-12-02T08:30:00Z"), "gone.user", "delete", "client",
+        audit.logAt(Instant.parse("2026-12-02T08:30:00Z"), "gone.user", "delete", "client",
                 "cn=C1,ou=clients,ou=accounts,dc=acmeinsurance,dc=com", null);
     }
 

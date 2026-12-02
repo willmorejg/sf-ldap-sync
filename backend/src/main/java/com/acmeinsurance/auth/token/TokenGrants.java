@@ -111,7 +111,9 @@ public class TokenGrants {
         }
         final BindOutcome outcome = directory.authenticate(user, password);
         switch (outcome) {
-            case OK -> { }
+            case OK -> {
+                // signed in: issue the tokens below
+            }
             case MUST_CHANGE -> throw OAuthException.invalidGrant("password change required");
             case EXPIRED -> throw OAuthException.invalidGrant("password expired");
             default -> throw OAuthException.invalidGrant("invalid username or password");

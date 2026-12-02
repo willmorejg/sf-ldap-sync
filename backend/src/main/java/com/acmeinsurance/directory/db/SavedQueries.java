@@ -20,7 +20,8 @@ public class SavedQueries {
                              String attributes, String createdBy, String createdAt) {
     }
 
-    private static final String SELECT_ALL = "SELECT * FROM saved_query ORDER BY lower(name), id";
+    private static final String SELECT_ALL = "SELECT id, name, description, base_dn, scope, filter, attributes,"
+            + " created_by, created_at FROM saved_query ORDER BY lower(name), id";
     private static final String INSERT = "INSERT INTO saved_query"
             + " (name, description, base_dn, scope, filter, attributes, created_by, created_at)"
             + " VALUES (?, ?, ?, ?, ?, ?, ?, ?)";

@@ -56,7 +56,7 @@ public final class LdapTestResource implements QuarkusTestResourceLifecycleManag
         }
         try (Stream<Path> files = Files.walk(keyDir)) {
             files.sorted(Comparator.reverseOrder()).forEach(p -> p.toFile().delete());
-        } catch (final IOException e) {
+        } catch (final IOException _) {
             // best effort: a temp directory
         }
     }

@@ -122,7 +122,7 @@ public class SigningKeys {
         Files.createFile(file);
         try {
             Files.setPosixFilePermissions(file, PosixFilePermissions.fromString(OWNER_READ_WRITE));
-        } catch (final UnsupportedOperationException e) {
+        } catch (final UnsupportedOperationException _) {
             // not a POSIX file system
         }
         Files.writeString(file, text, StandardOpenOption.TRUNCATE_EXISTING);
