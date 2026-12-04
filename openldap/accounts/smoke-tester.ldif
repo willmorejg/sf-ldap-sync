@@ -1,0 +1,31 @@
+# Smoke Tester: an internal user with full InsureDirectory access (the cn=directory feature grants
+# view-entries, edit-entries and run-queries). Not loaded on first start: apply it by hand, as the rootdn.
+#
+# The entry has no password, so it cannot sign in until you set one. pwdReset makes the first sign-in
+# go through the forced password change on the login page. acmeSource is left out (it needs
+# acmeSyncManaged), so InsureDirectory treats the entry as hand-made, and no sync touches it.
+#
+# From the repository root (the host has no ldap-utils; -W and -S prompt, so nothing lands in history):
+#
+#   podman exec -i sf-ldap-sync_openldap_1 ldapadd -x -H ldap://localhost:1389 \
+#       -D cn=admin,dc=acmeinsurance,dc=com -W < openldap/accounts/smoke-tester.ldif
+#   podman exec -it sf-ldap-sync_openldap_1 ldappasswd -x -H ldap://localhost:1389 \
+#       -D cn=admin,dc=acmeinsurance,dc=com -W -S uid=smoke.tester,ou=internal,ou=people,dc=acmeinsurance,dc=com
+#
+# The internal password policy wants at least 15 characters. To remove the account:
+#
+#   podman exec -it sf-ldap-sync_openldap_1 ldapdelete -x -H ldap://localhost:1389 \
+#       -D cn=admin,dc=acmeinsurance,dc=com -W uid=smoke.tester,ou=internal,ou=people,dc=acmeinsurance,dc=com
+dn: uid=smoke.tester,ou=internal,ou=people,dc=acmeinsurance,dc=com
+objectClass: inetOrgPerson
+objectClass: acmeUser
+objectClass: acmeFeatureAccess
+uid: smoke.tester
+cn: Smoke Tester
+givenName: Smoke
+sn: Tester
+displayName: Smoke Tester
+acmeUserType: internal
+pwdPolicySubentry: cn=internal,ou=policies,dc=acmeinsurance,dc=com
+acmeFeatureDN: cn=directory,ou=features,dc=acmeinsurance,dc=com
+pwdReset: TRUE
