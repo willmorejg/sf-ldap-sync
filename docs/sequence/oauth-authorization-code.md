@@ -116,8 +116,9 @@ sequenceDiagram
 | `features` (feature → permissions) | agent, internal, other |
 | `accounts` (agency-rooted paths of held grants, plus `underwriting_companies`: agreement path to company) | agent, internal, other |
 | `policies` (policy numbers) | member, other |
+| `phone_number`, `address` (OIDC: `formatted`, `street_address`, `locality`, `region`, `postal_code`), when set | member, other |
 
-The user types for each claim are set by `auth.claims.*` in
+The user types for each claim are set by `auth.claims.*` (`contact-for` for the last row) in
 `backend/src/main/resources/application.properties`. See also
 [oauth-refresh-token.md](oauth-refresh-token.md) and
 [oauth-password-grant.md](oauth-password-grant.md).

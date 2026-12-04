@@ -113,4 +113,63 @@ final class CoreLogicTest {
         assertFalse(row.spec().active());
         assertNull(row.accountRefs());
     }
+
+    @Test
+    void agentMapperSplitsTheStreetAndReportsABadZipCode() {
+        final Map<String, Object> good = new HashMap<>();
+        good.put("Id", "005000000000001AAA");
+        good.put("Username", "jdoe@agency.example");
+        good.put("LastName", "Doe");
+        good.put("Street", "12 Elm Street\nSuite 300");
+        good.put("City", "Columbus");
+        good.put("State", "oh");
+        good.put("PostalCode", "432151234");
+        final Map<String, Object> bad = new HashMap<>(good);
+        bad.put("Id", "005000000000002AAA");
+        bad.put("Username", "asmith@agency.example");
+        bad.put("Street", "1 Main St");
+        bad.put("PostalCode", "Columbus");
+
+        final Map<String, String> attrs = new LinkedHashMap<>();
+        attrs.put("sn", "LastName");
+        attrs.put("street", "Street");
+        attrs.put("l", "City");
+        attrs.put("st", "State");
+        attrs.put("postalCode", "PostalCode");
+        final var mapping = new AgentMapper.Mapping("Id", "Username", "IsActive", "ContactId", null, attrs);
+        final var result = AgentMapper.map(List.of(good, bad), Map.of(), mapping, id -> null);
+
+        final Map<String, List<String>> a = result.people().get(0).attributes();
+        assertEquals(List.of("12 Elm Street"), a.get("street"));
+        assertEquals(List.of("Suite 300"), a.get("acmeAddressLine2"));
+        assertEquals(List.of("OH"), a.get("st"));
+        assertEquals(List.of("43215-1234"), a.get("postalCode"));
+
+        final Map<String, List<String>> b = result.people().get(1).attributes();
+        assertEquals(List.of(), b.get("acmeAddressLine2"));   // one line: line 2 removed
+        assertFalse(b.containsKey("postalCode"));            // bad ZIP: the directory keeps its own
+        assertEquals(List.of("Columbus"), b.get("l"));
+        assertTrue(result.warnings().stream().anyMatch(w -> w.startsWith("asmith@agency.example: ZIP code")));
+    }
+
+    @Test
+    void csvAddressColumnsTakePlainNamesAndOneValueEach() {
+        final var header = CsvRowMapper.canonicalHeader(List.of("uid", "AddressLine1", "addressline2", "City",
+                "state", "ZIP"));
+        assertEquals(List.of("uid", "street", "acmeAddressLine2", "l", "st", "postalCode"),
+                List.copyOf(header.values()));
+
+        final var row = CsvRowMapper.map(Map.of("uid", "m1", "street", "Unit 2 | Building C",
+                "acmeAddressLine2", "", "postalCode", "43215"));
+        assertEquals(List.of("Unit 2 | Building C"), row.spec().attributes().get("street")); // not split at |
+        assertEquals(List.of(), row.spec().attributes().get("acmeAddressLine2"));
+        assertEquals(List.of("43215"), row.spec().attributes().get("postalCode"));
+
+        final Map<String, String> badZip = Map.of("uid", "m2", "postalCode", "4321");
+        assertThrows(IllegalArgumentException.class, () -> CsvRowMapper.map(badZip));
+        final List<String> unknown = List.of("uid", "zipcode");
+        final IllegalArgumentException e =
+                assertThrows(IllegalArgumentException.class, () -> CsvRowMapper.canonicalHeader(unknown));
+        assertTrue(e.getMessage().contains("addressLine1"), e.getMessage());
+    }
 }

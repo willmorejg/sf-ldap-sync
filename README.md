@@ -213,6 +213,11 @@ All of these are settings in `application.properties`, not code:
 - **Agent's agency:** agents are partner (Experience Cloud) users, so the agency is `Contact.AccountId`. If agents are standard users, point `sync.agents.agency-field` at the User field that holds the agency.
 - **Agreement and book grants:** these come from `AccountContactRelation` if that feature is on (commented out by default). If Acme Insurance keeps them in a custom junction object, change `entitlement-soql` and its two field names.
 - **Login name:** `uid` is the Salesforce Username. `FederationIdentifier` is an alternative.
+- **Mailing address:** the User's `Street`, `City`, `State` and `PostalCode` become `street` (and
+  `acmeAddressLine2`), `l`, `st` and `postalCode`. A Street of two or more lines is split: the first line goes to
+  `street`, the rest to `acmeAddressLine2`. A nine-digit ZIP code gains its hyphen; any other ZIP that is not
+  12345 or 12345-6789 is a warning, and the directory keeps the ZIP it has. With State and Country picklists on,
+  map `st` to `StateCode` instead.
 - **Underwriting company:** off by default. To have the sync set it, point
   `sync.accounts.underwriting-company-field` at the agreement field holding the company's name, for example
   `Underwriting_Company__r.Name`, and add that field to `sync.accounts.soql`. The name must match the `cn` of a
@@ -264,7 +269,10 @@ are refused before the bind.
 
 **Access token** (`typ: at+jwt`, RFC 9068 shape). `sub` is the user's `entryUUID`, which survives a uid
 rename. `aud` is `AUTH_AUDIENCE` (default `acmeinsurance`). It carries `preferred_username`, `name`,
-`given_name`, `family_name`, `email`, `user_type` and `client_id`. The grant claims depend on the user type
+`given_name`, `family_name`, `email`, `user_type` and `client_id`. Members and "other" users (`auth.claims.contact-for`)
+also get the OpenID Connect `phone_number` (from `telephoneNumber`) and `address` claims, when the entry has them.
+`address` holds `formatted`, `street_address` (`street` and `acmeAddressLine2`, one per line), `locality` (`l`),
+`region` (`st`) and `postal_code`. The grant claims depend on the user type
 (`auth.claims.*`, following `docs/LDAP_Schema_Definition.md`):
 
 | User type | `features` | `accounts` | `policies` |
@@ -363,6 +371,9 @@ Put the file in `inbox/internal/`, `inbox/members/` or `inbox/other/`. The folde
 
 - `uid` is required.
 - Optional columns: `givenName sn cn mail telephoneNumber mobile title displayName employeeNumber departmentNumber active accounts policyNumbers features`.
+- The mailing address: `addressLine1 addressLine2 city state zip` (or the attribute names `street acmeAddressLine2 l st
+  postalCode`). Each takes one value, so `|` is not a separator there. `zip` takes 12345, 12345-6789 or 123456789
+  (stored as 12345-6789); any other ZIP fails the row. A two-letter state is stored in capitals.
 - A column that is present replaces the attribute; an empty cell removes it. A column that is absent is left alone.
 - Separate multiple values with `|`.
 - `accounts` takes `client:100234`, `sf:<Salesforce account ID>` or a full DN.
@@ -415,6 +426,12 @@ For InsureDirectory, a server built before 2026-11-21 takes `openldap/migrations
 run inside the rebuilt openldap container with `SVC_DIRECTORY_PASSWORD` (and `DIRECTORY_CLIENT_SECRET`) passed in
 (instructions at its top). It adds `cn=svc-directory`, its limits and the ACLs from `10-config-db.ldif`, the
 `directory` feature and the `insure-directory` client. It is safe to run again.
+
+A server built before 2026-12-04 has no mailing address rules. Run
+`openldap/migrations/2026-12-04-add-mailing-address.sh` inside the container (instructions at its top). It adds
+`acmeAddressLine2` to the schema and `acmeUser`, and the constraints under `ou=people`: `postalCode` must be a ZIP
+code (12345 or 12345-6789), and `street`, `l`, `st` and `postalCode` hold one value each. It is safe to run again.
+Existing entries with a value the new rules refuse keep it until they are next changed.
 
 The single backend container (2026-11-21) replaced the sync, auth and directory containers. A server set up before
 then takes `openldap/migrations/2026-11-21-consolidate-backend.sh` (run inside the rebuilt openldap container with

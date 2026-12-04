@@ -56,6 +56,7 @@ import static com.acmeinsurance.common.Constants.PARAM_KINDS;
 import static com.acmeinsurance.common.Constants.PARAM_PARENT;
 import static com.acmeinsurance.common.Constants.PARAM_Q;
 import static com.acmeinsurance.common.Constants.PERMANENT_LOCK;
+import static com.acmeinsurance.common.Constants.POSTAL_CODE;
 import static com.acmeinsurance.common.Constants.PROPERTY_SESSION;
 import static com.acmeinsurance.common.Constants.PWD_ACCOUNT_LOCKED_TIME;
 import static com.acmeinsurance.common.Constants.PWD_CHANGED_TIME;
@@ -71,6 +72,7 @@ import static com.acmeinsurance.common.Constants.SOURCE_CSV;
 import static com.acmeinsurance.common.Constants.SOURCE_CSV_LEGACY_PREFIX;
 import static com.acmeinsurance.common.Constants.SOURCE_MANUAL;
 import static com.acmeinsurance.common.Constants.SOURCE_SALESFORCE;
+import static com.acmeinsurance.common.Constants.ST;
 import static com.acmeinsurance.common.Constants.UID;
 import static com.acmeinsurance.common.Constants.USER_PASSWORD;
 
@@ -90,6 +92,7 @@ import org.apache.camel.Body;
 import org.apache.camel.ExchangeProperty;
 import org.apache.camel.Header;
 
+import com.acmeinsurance.common.ldap.MailingAddress;
 import com.acmeinsurance.common.web.ApiException;
 import com.acmeinsurance.directory.DirectoryConfig;
 import com.acmeinsurance.directory.auth.Session;
@@ -607,7 +610,25 @@ public class EntryService {
                 out.put(f.attribute(), fieldValues(f, a.getValue()));
             }
         }
+        normalizeAddress(out);
         return out;
+    }
+
+    /**
+     * State codes in capitals, and ZIP codes as the directory's constraint wants them (12345 or 12345-6789;
+     * 123456789 gains its hyphen). Only the attributes given are touched: an update replaces just those.
+     */
+    private static void normalizeAddress(final Map<String, List<String>> values) {
+        if (values.containsKey(ST) && !values.get(ST).isEmpty()) {
+            values.put(ST, List.of(MailingAddress.state(values.get(ST).get(0))));
+        }
+        if (values.containsKey(POSTAL_CODE) && !values.get(POSTAL_CODE).isEmpty()) {
+            try {
+                values.put(POSTAL_CODE, List.of(MailingAddress.postalCode(values.get(POSTAL_CODE).get(0))));
+            } catch (final IllegalArgumentException e) {
+                throw ApiException.badRequest(e.getMessage() + ".");
+            }
+        }
     }
 
     /** One field's values from the request: one value or a list, trimmed, without empties or repeats. */

@@ -1,6 +1,7 @@
 package com.acmeinsurance.auth.token;
 
 import static com.acmeinsurance.common.Constants.CLAIM_ACCOUNTS;
+import static com.acmeinsurance.common.Constants.CLAIM_ADDRESS;
 import static com.acmeinsurance.common.Constants.CLAIM_AUTH_TIME;
 import static com.acmeinsurance.common.Constants.CLAIM_CLIENT_ID;
 import static com.acmeinsurance.common.Constants.CLAIM_EMAIL;
@@ -8,6 +9,7 @@ import static com.acmeinsurance.common.Constants.CLAIM_FAMILY_NAME;
 import static com.acmeinsurance.common.Constants.CLAIM_FEATURES;
 import static com.acmeinsurance.common.Constants.CLAIM_GIVEN_NAME;
 import static com.acmeinsurance.common.Constants.CLAIM_NAME;
+import static com.acmeinsurance.common.Constants.CLAIM_PHONE_NUMBER;
 import static com.acmeinsurance.common.Constants.CLAIM_POLICIES;
 import static com.acmeinsurance.common.Constants.CLAIM_PREFERRED_USERNAME;
 import static com.acmeinsurance.common.Constants.CLAIM_USER_TYPE;
@@ -193,6 +195,13 @@ public class TokenService {
         }
         if (type != null && cfg.claims().policiesFor().contains(type)) {
             c.setClaim(CLAIM_POLICIES, user.policyNumbers());
+        }
+        if (type != null && cfg.claims().contactFor().contains(type)) {
+            claim(c, CLAIM_PHONE_NUMBER, user.contact().phone());
+            final Map<String, String> address = user.contact().addressClaim();
+            if (address != null) {
+                c.setClaim(CLAIM_ADDRESS, address);
+            }
         }
         return c;
     }

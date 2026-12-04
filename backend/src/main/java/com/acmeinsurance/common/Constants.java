@@ -28,6 +28,11 @@ public enum Constants {
     public static final String EMPLOYEE_NUMBER = "employeeNumber";
     public static final String DEPARTMENT_NUMBER = "departmentNumber";
     public static final String DESCRIPTION = "description";
+    /** Mailing address: line 1, city (locality), state, and ZIP code. Line 2 is ACME_ADDRESS_LINE2. */
+    public static final String STREET = "street";
+    public static final String L = "l";
+    public static final String ST = "st";
+    public static final String POSTAL_CODE = "postalCode";
     public static final String USER_PASSWORD = "userPassword";
 
     // ---- LDAP attributes: operational ----------------------------------------
@@ -46,6 +51,7 @@ public enum Constants {
     public static final String ACME_ACCOUNT_DN = "acmeAccountDN";
     public static final String ACME_FEATURE_DN = "acmeFeatureDN";
     public static final String ACME_POLICY_NUMBER = "acmePolicyNumber";
+    public static final String ACME_ADDRESS_LINE2 = "acmeAddressLine2";
     public static final String ACME_SALESFORCE_ID = "acmeSalesforceId";
     public static final String ACME_SOURCE = "acmeSource";
     public static final String ACME_DEACTIVATED = "acmeDeactivated";
@@ -199,6 +205,9 @@ public enum Constants {
     public static final String CLAIM_FEATURES = "features";
     public static final String CLAIM_ACCOUNTS = "accounts";
     public static final String CLAIM_POLICIES = "policies";
+    /** OpenID Connect standard claims: telephoneNumber, and the mailing address as an object. */
+    public static final String CLAIM_PHONE_NUMBER = "phone_number";
+    public static final String CLAIM_ADDRESS = "address";
     /** Keys of the accounts claim. */
     public static final String CLAIM_ACCOUNTS_AGENCIES = "agencies";
     public static final String CLAIM_ACCOUNTS_AGREEMENTS = "agreements";

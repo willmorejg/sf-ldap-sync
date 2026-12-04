@@ -38,12 +38,12 @@ The schema follows the earlier design: `acmeUser`, `acmeAccountAccess` (holding
 | Part | State |
 |---|---|
 | `openldap/` (config LDIFs, entrypoint, Containerfile) | Loaded and exercised against a real slapd 2.6.10; `openldap/smoke-test.sh` passes 39/39 (2026-11-21, on the migrated compose volumes; 32/32 on a fresh load before the svc-directory checks) |
-| `backend/` | Built 2026-11-21 from the three apps. Java 25 / Quarkus 3.40.1 LTS (Camel 4.22). 104 tests pass against one in-memory directory (`common/testsupport/TestDirectory`, ppolicy simulated by an interceptor): sync core + integration (49), token service (17), InsureDirectory (34), sync trigger (4). The image build runs them (context: repo root). Run against the live stack: InsureDirectory sign-in, CRUD, ownership and CSRF refusals, query builder, audit; sync trigger 401/403/503; checked with a script and headless Chrome. Starts without Salesforce credentials and without OpenLDAP (pools open on first use) |
+| `backend/` | Built 2026-11-21 from the three apps. Java 25 / Quarkus 3.40.1 LTS (Camel 4.22). 112 tests pass against one in-memory directory (`common/testsupport/TestDirectory`, ppolicy simulated by an interceptor): sync core + integration (49), token service (17), InsureDirectory (34), sync trigger (4). The image build runs them (context: repo root). Run against the live stack: InsureDirectory sign-in, CRUD, ownership and CSRF refusals, query builder, audit; sync trigger 401/403/503; checked with a script and headless Chrome. Starts without Salesforce credentials and without OpenLDAP (pools open on first use) |
 | sync | `core/` compiles with `-Xlint:all`. With `SF_ENABLED=false` only CSV intake runs. Salesforce not yet exercised |
 | token service | Run end to end against real slapd 2.6.10 on 2026-11-19: reset forces a password change on the login page, claims correct, lockout blocks sign-in and refresh. OpenAPI at `/q/openapi` from annotations |
 | phpLDAPadmin (in the openldap image) | 1.2.6.7 from Ubuntu, on nginx + php8.3-fpm, port 8090 on the host. Checked 2026-11-20: admin login, entry/feature/client views, schema list, tree |
 | Container images and compose | Two services, openldap and backend, under podman-compose 1.5. Live server migrated with `2026-11-21-consolidate-backend.sh`; the `auth-keys` and `directory-data` volumes carried over |
-| `frontend/` (InsureDirectory UI) | Angular 22: builds, 10 vitest tests, 54 Playwright tests with the API mocked (`npm run e2e`, CI: `frontend.yml`) and 5 against the live stack (`npm run e2e:live`, 2026-12-01). Checked at desktop and 390px. The query builder shows Results and Java code as tabs (Results first; a run switches back); it generates Java (`pages/query-code.ts`, UnboundID or JNDI); both outputs were compiled with `-Xlint:all` and run against the live directory on 2026-11-21 |
+| `frontend/` (InsureDirectory UI) | Angular 22: builds, 10 vitest tests, 55 Playwright tests with the API mocked (`npm run e2e`, CI: `frontend.yml`) and 5 against the live stack (`npm run e2e:live`, 2026-12-01). Checked at desktop and 390px. The query builder shows Results and Java code as tabs (Results first; a run switches back); it generates Java (`pages/query-code.ts`, UnboundID or JNDI); both outputs were compiled with `-Xlint:all` and run against the live directory on 2026-11-21 |
 | Documentation | `docs/`: index, schema requirements, Mermaid sequence diagrams (2026-11-20); all diagrams render with Mermaid 11 |
 
 ## Do first
@@ -181,6 +181,15 @@ The schema follows the earlier design: `acmeUser`, `acmeAccountAccess` (holding
     outside `/api`, `/auth`, `/oauth2`, `/.well-known`, `/sync`, `/q`, `/openapi`) and sets the security headers: a
     strict CSP for the token service's pages, the app's CSP elsewhere. Keep
     `inlineCritical: false` in `angular.json`: the CSP blocks the inline handler it adds.
+- People carry one mailing address (2026-12-04): `street` (line 1), `acmeAddressLine2` (line 2, `01` schema, MAY on
+  `acmeUser`), `l`, `st`, `postalCode`; phone is `telephoneNumber`. Other addresses (home, work) are not kept in LDAP.
+  The constraint overlay (`10-config-db.ldif`, under `ou=people`) makes `postalCode` 12345 or 12345-6789 and the four
+  single-valued. `common/ldap/MailingAddress` normalizes before any write (123456789 gains its hyphen, a two-letter
+  state goes to capitals, a multi-line Salesforce Street splits into the two lines). A bad ZIP is a warning from
+  Salesforce (the directory keeps its value), fails a CSV row, and is a 400 in InsureDirectory. CSV takes
+  `addressLine1 addressLine2 city state zip` or the attribute names, one value each. The token service adds OIDC
+  `phone_number` and `address` claims for `auth.claims.contact-for` (default member,other). Servers built before
+  2026-12-04 take `openldap/migrations/2026-12-04-add-mailing-address.sh` (idempotent; applied to the compose volumes).
 - Recreating only openldap under podman-compose fails while backend depends on it: remove
   backend, then openldap (`podman rm -f`), then `podman-compose up -d`. Volumes are kept.
 

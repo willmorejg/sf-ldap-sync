@@ -39,6 +39,10 @@ public interface AuthConfig {
 
         @WithDefault("member,other")
         List<String> policiesFor();
+
+        /** phone_number and address (OpenID Connect standard claims), from telephoneNumber and the mailing address. */
+        @WithDefault("member,other")
+        List<String> contactFor();
     }
 
     interface Tokens {

@@ -101,6 +101,25 @@ class EntryServiceTest {
     }
 
     @Test
+    void storesAMailingAddressWithTheZipCodeInTheDirectorysForm() throws Exception {
+        entries.create(session, "member", attrs("uid", List.of("addr"), "sn", List.of("Addr"),
+                "street", List.of("12 Elm Street"), "acmeAddressLine2", List.of("Apt 4B"), "l", List.of("Columbus"),
+                "st", List.of("oh"), "postalCode", List.of("432151234")));
+        final String dn = "uid=addr,ou=members,ou=people," + BASE;
+        assertEquals("OH", dir.get(dn).getAttributeValue("st"));
+        assertEquals("43215-1234", dir.get(dn).getAttributeValue("postalCode"));
+
+        final String id = Ids.encode(dn);
+        final Map<String, Object> badZip = attrs("postalCode", List.of("4321"));
+        final ApiException e = assertThrows(ApiException.class, () -> entries.update(session, "member", id, badZip));
+        assertEquals(400, e.status());
+        assertEquals("43215-1234", dir.get(dn).getAttributeValue("postalCode"));
+        // Only the given attributes change: line 2 stays when line 1 does.
+        entries.update(session, "member", id, attrs("street", List.of("14 Elm Street")));
+        assertEquals("Apt 4B", dir.get(dn).getAttributeValue("acmeAddressLine2"));
+    }
+
+    @Test
     void refusesAttributesTheKindDoesNotHaveAndMissingRequiredOnes() {
         final Map<String, Object> notOfTheKind =
                 attrs("uid", List.of("x"), "sn", List.of("X"), "acmeAccountDN", List.of(AGENCY));

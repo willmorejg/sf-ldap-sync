@@ -1,6 +1,7 @@
 package com.acmeinsurance.directory.model;
 
 import static com.acmeinsurance.common.Constants.ACME_ACCOUNT_DN;
+import static com.acmeinsurance.common.Constants.ACME_ADDRESS_LINE2;
 import static com.acmeinsurance.common.Constants.ACME_FEATURE_DN;
 import static com.acmeinsurance.common.Constants.ACME_POLICY_NUMBER;
 import static com.acmeinsurance.common.Constants.ACME_SALESFORCE_ID;
@@ -22,6 +23,7 @@ import static com.acmeinsurance.common.Constants.KIND_MEMBER;
 import static com.acmeinsurance.common.Constants.KIND_OTHER;
 import static com.acmeinsurance.common.Constants.KIND_PERMISSION;
 import static com.acmeinsurance.common.Constants.KIND_UNDERWRITING_COMPANY;
+import static com.acmeinsurance.common.Constants.L;
 import static com.acmeinsurance.common.Constants.MAIL;
 import static com.acmeinsurance.common.Constants.MOBILE;
 import static com.acmeinsurance.common.Constants.OC_ACME_ACCOUNT_ACCESS;
@@ -36,6 +38,7 @@ import static com.acmeinsurance.common.Constants.OC_ACME_PERMISSION;
 import static com.acmeinsurance.common.Constants.OC_ACME_UNDERWRITING_COMPANY;
 import static com.acmeinsurance.common.Constants.OC_ACME_USER;
 import static com.acmeinsurance.common.Constants.OC_INET_ORG_PERSON;
+import static com.acmeinsurance.common.Constants.POSTAL_CODE;
 import static com.acmeinsurance.common.Constants.RDN_ACCOUNTS;
 import static com.acmeinsurance.common.Constants.RDN_AGENCIES;
 import static com.acmeinsurance.common.Constants.RDN_AGENTS;
@@ -49,6 +52,8 @@ import static com.acmeinsurance.common.Constants.RDN_POLICY_AGENTS;
 import static com.acmeinsurance.common.Constants.RDN_POLICY_INTERNAL;
 import static com.acmeinsurance.common.Constants.RDN_UNDERWRITING_COMPANIES;
 import static com.acmeinsurance.common.Constants.SN;
+import static com.acmeinsurance.common.Constants.ST;
+import static com.acmeinsurance.common.Constants.STREET;
 import static com.acmeinsurance.common.Constants.TELEPHONE_NUMBER;
 import static com.acmeinsurance.common.Constants.TITLE;
 import static com.acmeinsurance.common.Constants.UID;
@@ -162,7 +167,12 @@ public final class Kinds {
                 FieldDef.text(DISPLAY_NAME, "Display name"),
                 FieldDef.text(MAIL, "Email"),
                 FieldDef.text(TELEPHONE_NUMBER, "Phone"),
-                FieldDef.text(MOBILE, "Mobile")));
+                FieldDef.text(MOBILE, "Mobile"),
+                FieldDef.text(STREET, "Address line 1").withHelp("Mailing address"),
+                FieldDef.text(ACME_ADDRESS_LINE2, "Address line 2"),
+                FieldDef.text(L, "City"),
+                FieldDef.text(ST, "State").withHelp("Two-letter code, for example OH"),
+                FieldDef.text(POSTAL_CODE, "ZIP code").withHelp("12345 or 12345-6789")));
         fields.addAll(extra);
         final List<String> classes = new ArrayList<>(List.of(OC_INET_ORG_PERSON, OC_ACME_USER));
         classes.addAll(access);

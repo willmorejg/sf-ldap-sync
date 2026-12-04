@@ -294,7 +294,7 @@ export class MockApi {
     if (r.method === 'POST' && p.length === 1) {
       this.need('edit-entries');
       const body = r.body as { attributes: Record<string, string[]>; parentId: string | null };
-      return [201, this.view(this.create(k, body.attributes, body.parentId))];
+      return [201, this.view(this.create(k, normalizeAddress(body.attributes), body.parentId))];
     }
     const e = this.entries.get(fromId(p[1]).toLowerCase());
     if (!e || e.kind !== k.id) throw new ApiError(404, 'not_found', 'No such entry.');
@@ -303,7 +303,7 @@ export class MockApi {
     const action = `${r.method} ${p[2] ?? ''}`;
     switch (action) {
       case 'PUT ': {
-        const attrs = (r.body as { attributes: Record<string, string[]> }).attributes;
+        const attrs = normalizeAddress((r.body as { attributes: Record<string, string[]> }).attributes);
         const allowed = this.view(e).editable.map((a) => a.toLowerCase());
         const refused = Object.keys(attrs).filter((a) => !allowed.includes(a.toLowerCase()));
         if (refused.length) {
@@ -442,4 +442,20 @@ function json(route: Route, status: number, body: unknown): Promise<void> {
   return status === 204 || body === null
     ? route.fulfill({ status })
     : route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+}
+
+/** As EntryService.normalizeAddress: a two-letter state in capitals, ZIP code as 12345 or 12345-6789, otherwise 400. */
+function normalizeAddress(attributes: Record<string, string[]>): Record<string, string[]> {
+  const out = { ...attributes };
+  if (out['st']?.length) {
+    const st = out['st'][0].trim();
+    out['st'] = [/^[A-Za-z]{2}$/.test(st) ? st.toUpperCase() : st];
+  }
+  if (out['postalCode']?.length) {
+    const raw = out['postalCode'][0].trim();
+    const m = raw.match(/^(\d{5})(?:\s*-?\s*(\d{4}))?$/);
+    if (!m) throw new ApiError(400, 'bad_request', `ZIP code must be 12345 or 12345-6789, not '${raw}'.`);
+    out['postalCode'] = [m[2] ? `${m[1]}-${m[2]}` : m[1]];
+  }
+  return out;
 }

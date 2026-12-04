@@ -495,6 +495,11 @@ The LDAP schema uses the following principal object classes to implement the str
 - `acmeFeatureDN` – DNs of features or permissions the user is granted (RBAC)
 - `acmeMemberAccess` – Policy/membership grants (holds `acmePolicyNumber` values)
 - `pwdAccountLockedTime` – Set when account is locked by password policy
+- `telephoneNumber` – Phone (the token's `phone_number` claim for members and other users)
+- Mailing address, one value each: `street` (line 1), `acmeAddressLine2` (line 2), `l` (city), `st` (state,
+  two-letter code), `postalCode` (ZIP code, `12345` or `12345-6789`, enforced by the constraint overlay under
+  `ou=people`). The token's OpenID Connect `address` claim carries it for members and other users. Only the
+  mailing address is kept; other addresses (home, work) live in the systems that own them.
 
 **Account-Level Attributes:**
 - `cn` – Common name, typically derived from account number or business name

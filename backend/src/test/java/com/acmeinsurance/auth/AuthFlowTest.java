@@ -195,7 +195,8 @@ class AuthFlowTest {
         ldap().add("dn: uid=member.one," + MEMBERS, "objectClass: inetOrgPerson", "objectClass: acmeUser",
                 "objectClass: acmeMemberAccess", "uid: member.one", "cn: Member One", "sn: One",
                 "acmeUserType: member", "acmePolicyNumber: POL-2024-98765", "acmePolicyNumber: POL-2024-11111",
-                "userPassword: " + PASSWORD);
+                "telephoneNumber: +1 614 555 0100", "street: 12 Elm Street", "acmeAddressLine2: Apt 4B",
+                "l: Columbus", "st: OH", "postalCode: 43215-1234", "userPassword: " + PASSWORD);
 
         final JwtClaims c = verify(passwordGrant("member.one", PASSWORD).then().statusCode(200).extract()
                 .path("access_token"));
@@ -204,6 +205,10 @@ class AuthFlowTest {
         assertEquals(List.of("POL-2024-11111", "POL-2024-98765"), c.getStringListClaimValue("policies"));
         assertFalse(c.hasClaim("features"));
         assertFalse(c.hasClaim("accounts"));
+        assertEquals("+1 614 555 0100", c.getStringClaimValue("phone_number"));
+        assertEquals(Map.of("formatted", "12 Elm Street\nApt 4B\nColumbus, OH 43215-1234",
+                "street_address", "12 Elm Street\nApt 4B", "locality", "Columbus", "region", "OH",
+                "postal_code", "43215-1234"), map(c, "address"));
     }
 
     @Test
@@ -220,6 +225,7 @@ class AuthFlowTest {
         assertEquals(Map.of("claims", List.of("adjust-claims", "approve-claims", "view-claims")), map(c, "features"));
         assertEquals(List.of("AG0042"), map(c, "accounts").get("agencies"));
         assertFalse(c.hasClaim("policies"));
+        assertFalse(c.hasClaim("address")); // contact claims: members and other users only
     }
 
     @Test
@@ -236,6 +242,8 @@ class AuthFlowTest {
         assertEquals(Map.of("claims", List.of("view-claims")), map(c, "features"));
         assertEquals(List.of("AG0042"), map(c, "accounts").get("agencies"));
         assertEquals(List.of(), c.getStringListClaimValue("policies"));
+        assertFalse(c.hasClaim("address")); // no address in the directory: no claim
+        assertFalse(c.hasClaim("phone_number"));
     }
 
     @Test

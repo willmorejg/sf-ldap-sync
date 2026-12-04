@@ -157,8 +157,8 @@ sequenceDiagram
         S->>SF: query(AccountContactRelation)
         SF-->>S: extra grants per contact
     end
-    S->>M: map users + grants, resolve account DNs
-    M-->>S: PersonSpec list + warnings
+    S->>M: map users + grants, resolve account DNs, normalize the mailing address
+    M-->>S: PersonSpec list + warnings (unresolved accounts, a bad ZIP code, kept as is)
 
     loop each PersonSpec
         S->>W: upsert(spec, agent profile)
