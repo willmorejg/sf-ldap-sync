@@ -2,6 +2,7 @@ package com.acmeinsurance.sync.core;
 
 import static com.acmeinsurance.common.Constants.CN;
 import static com.acmeinsurance.common.Constants.GIVEN_NAME;
+import static com.acmeinsurance.common.Constants.POSTAL_CODE;
 import static com.acmeinsurance.common.Constants.SN;
 
 import java.util.ArrayList;
@@ -13,6 +14,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 
+import com.acmeinsurance.common.ldap.MailingAddress;
+
 /**
  * Turns Salesforce User records (brokers and agents) into {@link PersonSpec}s,
  * resolving their agency/agreement/book grants to directory DNs.
@@ -22,7 +25,8 @@ public final class AgentMapper {
     /**
      * @param agencyField optional User field holding the agent's own agency ID
      *                    (e.g. Contact.AccountId); null to skip
-     * @param attributes  LDAP attribute name to User field, e.g. mail=Email
+     * @param attributes  LDAP attribute name to User field, e.g. mail=Email. A street field with more than one
+     *                    line (Salesforce's Street) fills street and acmeAddressLine2
      */
     public record Mapping(String idField, String uidField, String activeField, String contactField,
                           String agencyField, Map<String, String> attributes) {
@@ -78,6 +82,14 @@ public final class AgentMapper {
                 final String v = Records.path(r, field);
                 attrs.put(ldapAttr, v == null ? List.of() : List.of(v));
             });
+            try {
+                MailingAddress.normalize(attrs);
+            } catch (final IllegalArgumentException e) {
+                // Like an unknown underwriting company: report it, and keep what the directory has.
+                warnings.add(uid + ": " + e.getMessage() + "; the directory keeps its ZIP code");
+                attrs.remove(POSTAL_CODE);
+                MailingAddress.normalize(attrs);
+            }
             if (attrs.getOrDefault(SN, List.of()).isEmpty()) {
                 attrs.put(SN, List.of(uid));
             }

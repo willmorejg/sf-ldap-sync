@@ -26,7 +26,7 @@ sequenceDiagram
     C->>C: pick profile from folder (internal / member / other)
 
     loop each row
-        C->>C: map columns (CsvRowMapper)
+        C->>C: map columns (CsvRowMapper), normalize the mailing address (a bad ZIP code fails the row)
         C->>C: checkAllowed: members hold policy numbers only, internal users none
         opt features column
             C->>C: resolve quoting, quoting/read-quotes or a DN under ou=features

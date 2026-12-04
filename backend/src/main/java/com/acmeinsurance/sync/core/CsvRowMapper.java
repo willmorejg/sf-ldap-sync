@@ -1,5 +1,6 @@
 package com.acmeinsurance.sync.core;
 
+import static com.acmeinsurance.common.Constants.ACME_ADDRESS_LINE2;
 import static com.acmeinsurance.common.Constants.CN;
 import static com.acmeinsurance.common.Constants.CSV_COLUMN_ACCOUNTS;
 import static com.acmeinsurance.common.Constants.CSV_COLUMN_ACTIVE;
@@ -9,9 +10,13 @@ import static com.acmeinsurance.common.Constants.DEPARTMENT_NUMBER;
 import static com.acmeinsurance.common.Constants.DISPLAY_NAME;
 import static com.acmeinsurance.common.Constants.EMPLOYEE_NUMBER;
 import static com.acmeinsurance.common.Constants.GIVEN_NAME;
+import static com.acmeinsurance.common.Constants.L;
 import static com.acmeinsurance.common.Constants.MAIL;
 import static com.acmeinsurance.common.Constants.MOBILE;
+import static com.acmeinsurance.common.Constants.POSTAL_CODE;
 import static com.acmeinsurance.common.Constants.SN;
+import static com.acmeinsurance.common.Constants.ST;
+import static com.acmeinsurance.common.Constants.STREET;
 import static com.acmeinsurance.common.Constants.TELEPHONE_NUMBER;
 import static com.acmeinsurance.common.Constants.TITLE;
 import static com.acmeinsurance.common.Constants.UID;
@@ -24,14 +29,20 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.stream.Collectors;
+
+import com.acmeinsurance.common.ldap.MailingAddress;
 
 /**
  * Maps one CSV row to a {@link PersonSpec}.
  *
  * <p>Column rules: {@code uid} is required. A column that is present replaces
  * the attribute (an empty cell removes it); a column that is absent leaves the
- * attribute untouched. Multiple values are separated with {@code |}.
+ * attribute untouched. Multiple values are separated with {@code |}. The mailing
+ * address columns (street or addressLine1, acmeAddressLine2 or addressLine2, l or
+ * city, st or state, postalCode or zip) hold one value each, and a ZIP code that is
+ * not 12345 or 12345-6789 (or 123456789) fails the row.
  */
 public final class CsvRowMapper {
 
@@ -49,7 +60,11 @@ public final class CsvRowMapper {
 
     /** Person attributes a CSV may set, in their canonical LDAP spelling. */
     public static final List<String> ATTRIBUTES = List.of(GIVEN_NAME, SN, CN, MAIL, TELEPHONE_NUMBER,
-            MOBILE, TITLE, DISPLAY_NAME, EMPLOYEE_NUMBER, DEPARTMENT_NUMBER);
+            MOBILE, TITLE, DISPLAY_NAME, EMPLOYEE_NUMBER, DEPARTMENT_NUMBER,
+            STREET, ACME_ADDRESS_LINE2, L, ST, POSTAL_CODE);
+    /** Plainer names a CSV may use for the mailing address columns (any case). */
+    private static final Map<String, String> ALIASES = Map.of(
+            "addressLine1", STREET, "addressLine2", ACME_ADDRESS_LINE2, "city", L, "state", ST, "zip", POSTAL_CODE);
     public static final List<String> CONTROL_COLUMNS = List.of(UID, CSV_COLUMN_ACTIVE, CSV_COLUMN_ACCOUNTS,
             CSV_COLUMN_POLICY_NUMBERS, CSV_COLUMN_FEATURES);
 
@@ -78,12 +93,15 @@ public final class CsvRowMapper {
         for (final String name : CONTROL_COLUMNS) {
             known.put(name.toLowerCase(Locale.ROOT), name);
         }
+        ALIASES.forEach((alias, name) -> known.put(alias.toLowerCase(Locale.ROOT), name));
 
         final Map<String, String> out = new LinkedHashMap<>();
         for (final String col : header) {
             final String canonical = known.get(col.trim().toLowerCase(Locale.ROOT));
             if (canonical == null) {
-                throw new IllegalArgumentException("Unknown CSV column '" + col + "'. Allowed: " + known.values());
+                throw new IllegalArgumentException("Unknown CSV column '" + col + "'. Allowed: "
+                        + new LinkedHashSet<>(known.values()) + ", or for the address "
+                        + new TreeSet<>(ALIASES.keySet()));
             }
             out.put(col, canonical);
         }
@@ -103,9 +121,12 @@ public final class CsvRowMapper {
         final Map<String, List<String>> attrs = new LinkedHashMap<>();
         for (final String attr : ATTRIBUTES) {
             if (row.containsKey(attr)) {
-                attrs.put(attr, List.copyOf(split(row.get(attr))));
+                // An address line may contain "|"; each address attribute holds one value, the whole cell.
+                attrs.put(attr, MailingAddress.ATTRIBUTES.contains(attr) ? whole(row.get(attr))
+                        : List.copyOf(split(row.get(attr))));
             }
         }
+        MailingAddress.normalize(attrs); // a bad ZIP code fails the row
         final Set<String> accounts = row.containsKey(CSV_COLUMN_ACCOUNTS) ? split(row.get(CSV_COLUMN_ACCOUNTS)) : null;
         final Set<String> policies = row.containsKey(CSV_COLUMN_POLICY_NUMBERS)
                 ? split(row.get(CSV_COLUMN_POLICY_NUMBERS)) : null;
@@ -121,6 +142,11 @@ public final class CsvRowMapper {
                 .map(String::trim)
                 .filter(s -> !s.isEmpty())
                 .collect(Collectors.toCollection(LinkedHashSet::new));
+    }
+
+    private static List<String> whole(final String cell) {
+        final String v = trimToNull(cell);
+        return v == null ? List.of() : List.of(v);
     }
 
     static boolean parseBoolean(final String v) {

@@ -74,6 +74,29 @@ test.describe('people', () => {
     });
   });
 
+  test('stores a mailing address, with the ZIP code in the directory\'s form', async ({ page, api }) => {
+    await page.goto('/entry/member/new');
+    await page.getByLabel('User name').fill('m200002');
+    await page.getByLabel('Last name').fill('Addressed');
+    await page.getByLabel('Address line 1').fill('12 Elm Street');
+    await page.getByLabel('Address line 2').fill('Apt 4B');
+    await page.getByLabel('City').fill('Columbus');
+    await page.getByLabel('State').fill('oh');
+    await page.getByLabel('ZIP code').fill('4321');
+    await page.getByRole('button', { name: 'Create member' }).click();
+    await expect(page.getByRole('alert')).toHaveText("ZIP code must be 12345 or 12345-6789, not '4321'.");
+
+    await page.getByLabel('ZIP code').fill('432151234');
+    await page.getByRole('button', { name: 'Create member' }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Addressed');
+    await expect(page.getByLabel('State')).toHaveValue('OH');
+    await expect(page.getByLabel('ZIP code')).toHaveValue('43215-1234');
+    expect(api.seen('POST', '/api/entries/member')[1].body).toMatchObject({
+      attributes: { street: ['12 Elm Street'], acmeAddressLine2: ['Apt 4B'], l: ['Columbus'], st: ['oh'],
+        postalCode: ['432151234'] },
+    });
+  });
+
   test('reports a refused create and keeps the form', async ({ page }) => {
     await page.goto('/entry/member/new');
     await page.getByLabel('User name').fill('m100001');

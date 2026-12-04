@@ -109,6 +109,27 @@ final class CsvIntakeServiceTest {
     }
 
     @Test
+    void membersGetAMailingAddressAndABadZipCodeFailsOnlyItsRow() throws Exception {
+        load("members/m.csv", "uid,sn,addressLine1,addressLine2,city,state,zip",
+                "m1,One,12 Elm Street,Apt 4B,Columbus,oh,432151234");
+        SearchResultEntry e = ldap.get("uid=m1," + MEMBERS);
+        assertEquals("12 Elm Street", e.getAttributeValue("street"));
+        assertEquals("Apt 4B", e.getAttributeValue("acmeAddressLine2"));
+        assertEquals("Columbus", e.getAttributeValue("l"));
+        assertEquals("OH", e.getAttributeValue("st"));
+        assertEquals("43215-1234", e.getAttributeValue("postalCode"));
+
+        // An empty cell removes; an absent column leaves the value alone.
+        load("members/m.csv", "uid,sn,addressLine2", "m1,One,");
+        e = ldap.get("uid=m1," + MEMBERS);
+        assertNull(e.getAttributeValue("acmeAddressLine2"));
+        assertEquals("12 Elm Street", e.getAttributeValue("street"));
+
+        assertThrows(IllegalStateException.class, () -> load("members/m.csv", "uid,sn,zip", "m1,One,4321"));
+        assertEquals("43215-1234", ldap.get("uid=m1," + MEMBERS).getAttributeValue("postalCode"));
+    }
+
+    @Test
     void internalUsersDoNotHoldPolicyNumbers() {
         assertThrows(IllegalStateException.class,
                 () -> load("internal/staff.csv", "uid,sn,policyNumbers", "erin,Staff,POL-1"));

@@ -1,6 +1,7 @@
 package com.acmeinsurance.auth.ldap;
 
 import static com.acmeinsurance.common.Constants.ACME_ACCOUNT_DN;
+import static com.acmeinsurance.common.Constants.ACME_ADDRESS_LINE2;
 import static com.acmeinsurance.common.Constants.ACME_DEACTIVATED;
 import static com.acmeinsurance.common.Constants.ACME_FEATURE_DN;
 import static com.acmeinsurance.common.Constants.ACME_GRANT_TYPE;
@@ -17,6 +18,7 @@ import static com.acmeinsurance.common.Constants.CN;
 import static com.acmeinsurance.common.Constants.DISPLAY_NAME;
 import static com.acmeinsurance.common.Constants.ENTRY_UUID;
 import static com.acmeinsurance.common.Constants.GIVEN_NAME;
+import static com.acmeinsurance.common.Constants.L;
 import static com.acmeinsurance.common.Constants.LDAP_TRUE;
 import static com.acmeinsurance.common.Constants.MAIL;
 import static com.acmeinsurance.common.Constants.OBJECT_CLASS;
@@ -29,6 +31,7 @@ import static com.acmeinsurance.common.Constants.OC_ACME_OAUTH_CLIENT;
 import static com.acmeinsurance.common.Constants.OC_ACME_PERMISSION;
 import static com.acmeinsurance.common.Constants.OC_ACME_USER;
 import static com.acmeinsurance.common.Constants.PERMANENT_LOCK;
+import static com.acmeinsurance.common.Constants.POSTAL_CODE;
 import static com.acmeinsurance.common.Constants.PWD_ACCOUNT_LOCKED_TIME;
 import static com.acmeinsurance.common.Constants.PWD_CHANGED_TIME;
 import static com.acmeinsurance.common.Constants.PWD_RESET;
@@ -40,17 +43,23 @@ import static com.acmeinsurance.common.Constants.RDN_OAUTH_CLIENTS;
 import static com.acmeinsurance.common.Constants.RDN_PEOPLE;
 import static com.acmeinsurance.common.Constants.RDN_SERVICES;
 import static com.acmeinsurance.common.Constants.SN;
+import static com.acmeinsurance.common.Constants.ST;
+import static com.acmeinsurance.common.Constants.STREET;
+import static com.acmeinsurance.common.Constants.TELEPHONE_NUMBER;
 import static com.acmeinsurance.common.Constants.UID;
 import static com.acmeinsurance.common.Constants.USER_PASSWORD;
 
 import java.security.GeneralSecurityException;
 import java.text.ParseException;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 import java.util.TreeMap;
 import java.util.TreeSet;
 
@@ -91,9 +100,57 @@ public class Directory {
 
     private static final Logger LOG = Logger.getLogger(Directory.class);
 
+    /** Members of the OpenID Connect address claim. */
+    private static final String ADDRESS_FORMATTED = "formatted";
+    private static final String ADDRESS_STREET = "street_address";
+    private static final String ADDRESS_LOCALITY = "locality";
+    private static final String ADDRESS_REGION = "region";
+    private static final String ADDRESS_POSTAL_CODE = "postal_code";
     private static final String[] USER_ATTRS = {UID, CN, GIVEN_NAME, SN, MAIL, ACME_USER_TYPE,
         ACME_ACCOUNT_DN, ACME_FEATURE_DN, ACME_POLICY_NUMBER, ACME_DEACTIVATED, ENTRY_UUID, PWD_ACCOUNT_LOCKED_TIME,
-        PWD_RESET, PWD_CHANGED_TIME};
+        PWD_RESET, PWD_CHANGED_TIME, TELEPHONE_NUMBER, STREET, ACME_ADDRESS_LINE2, L, ST, POSTAL_CODE};
+
+    /**
+     * How to reach a user: telephoneNumber, and the mailing address (street, acmeAddressLine2, l, st, postalCode).
+     * Any part may be null.
+     */
+    public record Contact(String phone, String line1, String line2, String city, String state, String postalCode) {
+
+        private static final String NEW_LINE = "\n";
+
+        /**
+         * The OpenID Connect address claim (Core 1.0, section 5.1.2): formatted, street_address (lines separated
+         * by a newline), locality, region and postal_code, each only when known; empty without any address.
+         * There is no country: the directory holds US addresses only.
+         */
+        public Map<String, String> addressClaim() {
+            final List<String> street = Stream.of(line1, line2).filter(Directory::present).toList();
+            final boolean stateOrZip = present(state) || present(postalCode);
+            final String cityPart = present(city) && stateOrZip ? city + "," : city;
+            final String cityLine = String.join(" ",
+                    Stream.of(cityPart, state, postalCode).filter(Directory::present).toList());
+            final List<String> formatted = new ArrayList<>(street);
+            if (!cityLine.isEmpty()) {
+                formatted.add(cityLine);
+            }
+            if (formatted.isEmpty()) {
+                return Map.of();
+            }
+            final Map<String, String> c = new LinkedHashMap<>();
+            c.put(ADDRESS_FORMATTED, String.join(NEW_LINE, formatted));
+            putIfPresent(c, ADDRESS_STREET, street.isEmpty() ? null : String.join(NEW_LINE, street));
+            putIfPresent(c, ADDRESS_LOCALITY, city);
+            putIfPresent(c, ADDRESS_REGION, state);
+            putIfPresent(c, ADDRESS_POSTAL_CODE, postalCode);
+            return c;
+        }
+
+        private static void putIfPresent(final Map<String, String> m, final String key, final String value) {
+            if (present(value)) {
+                m.put(key, value);
+            }
+        }
+    }
 
     /** Result of checking a user's password. */
     public enum BindOutcome {
@@ -112,7 +169,8 @@ public class Directory {
 
     public record User(String dn, String id, String uid, String userType, String name, String givenName,
                        String familyName, String email, List<String> accountDns, List<String> featureDns,
-                       List<String> policyNumbers, boolean deactivated, String lockedTime, boolean passwordReset, Instant passwordChanged) {
+                       List<String> policyNumbers, boolean deactivated, String lockedTime, boolean passwordReset,
+                       Instant passwordChanged, Contact contact) {
 
         /** Locked by the sync, by an administrator, or (until the next good bind) by ppolicy lockout. */
         public boolean disabled() {
@@ -230,7 +288,10 @@ public class Directory {
                 e.getAttributeValue(SN), e.getAttributeValue(MAIL), values(e, ACME_ACCOUNT_DN),
                 values(e, ACME_FEATURE_DN), sorted(values(e, ACME_POLICY_NUMBER)), e.hasAttribute(ACME_DEACTIVATED),
                 e.getAttributeValue(PWD_ACCOUNT_LOCKED_TIME),
-                LDAP_TRUE.equalsIgnoreCase(e.getAttributeValue(PWD_RESET)), changedAt);
+                LDAP_TRUE.equalsIgnoreCase(e.getAttributeValue(PWD_RESET)), changedAt,
+                new Contact(e.getAttributeValue(TELEPHONE_NUMBER), e.getAttributeValue(STREET),
+                        e.getAttributeValue(ACME_ADDRESS_LINE2), e.getAttributeValue(L), e.getAttributeValue(ST),
+                        e.getAttributeValue(POSTAL_CODE)));
     }
 
     /** Checks a user's password by binding as them, asking for the password policy response. */
@@ -507,5 +568,9 @@ public class Directory {
     private static List<String> values(final SearchResultEntry e, final String name) {
         final String[] v = e.getAttributeValues(name);
         return v == null ? List.of() : Arrays.asList(v);
+    }
+
+    private static boolean present(final String s) {
+        return s != null && !s.isBlank();
     }
 }

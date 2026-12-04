@@ -1,2 +1,2 @@
-uid,givenName,sn,mail,accounts,policyNumbers,features
-areed,Alex,Reed,alex.reed@auditfirm.example,client:100234,,claims/view-claims
+uid,givenName,sn,mail,telephoneNumber,addressLine1,city,state,zip,accounts,policyNumbers,features
+areed,Alex,Reed,alex.reed@auditfirm.example,+1 614 555 0120,1 Capitol Square,Columbus,OH,43215,client:100234,,claims/view-claims
