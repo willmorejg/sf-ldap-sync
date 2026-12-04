@@ -22,8 +22,11 @@ public final class MailingAddress {
 
     /** The address attributes, in reading order. */
     public static final List<String> ATTRIBUTES = List.of(STREET, ACME_ADDRESS_LINE2, L, ST, POSTAL_CODE);
-    /** Five digits, optionally four more, with or without a hyphen (and spaces around it). */
-    private static final Pattern ZIP = Pattern.compile("(\\d{5})(?:\\s*-?\\s*(\\d{4}))?");
+    /**
+     * Five digits, optionally four more, with or without a hyphen (and spaces around it). The quantifiers are
+     * possessive: what they match never overlaps a digit, so giving characters back could not help.
+     */
+    private static final Pattern ZIP = Pattern.compile("(\\d{5})(?:\\s*+-?+\\s*+(\\d{4}))?");
     private static final Pattern STATE_CODE = Pattern.compile("[A-Za-z]{2}");
     private static final Pattern LINE_BREAK = Pattern.compile("\\R+");
     private static final String LINE_JOIN = ", ";
@@ -89,18 +92,10 @@ public final class MailingAddress {
                 attrs.put(ACME_ADDRESS_LINE2, listOf(lines[1]));
             }
         }
-        if (attrs.containsKey(ACME_ADDRESS_LINE2)) {
-            attrs.put(ACME_ADDRESS_LINE2, listOf(trimToNull(first(attrs.get(ACME_ADDRESS_LINE2)))));
-        }
-        if (attrs.containsKey(L)) {
-            attrs.put(L, listOf(trimToNull(first(attrs.get(L)))));
-        }
-        if (attrs.containsKey(ST)) {
-            attrs.put(ST, listOf(state(first(attrs.get(ST)))));
-        }
-        if (attrs.containsKey(POSTAL_CODE)) {
-            attrs.put(POSTAL_CODE, listOf(postalCode(first(attrs.get(POSTAL_CODE)))));
-        }
+        attrs.computeIfPresent(ACME_ADDRESS_LINE2, (_, v) -> listOf(trimToNull(first(v))));
+        attrs.computeIfPresent(L, (_, v) -> listOf(trimToNull(first(v))));
+        attrs.computeIfPresent(ST, (_, v) -> listOf(state(first(v))));
+        attrs.computeIfPresent(POSTAL_CODE, (_, v) -> listOf(postalCode(first(v))));
     }
 
     private static String first(final List<String> values) {

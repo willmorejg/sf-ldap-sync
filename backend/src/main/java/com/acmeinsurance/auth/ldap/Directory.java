@@ -120,20 +120,21 @@ public class Directory {
 
         /**
          * The OpenID Connect address claim (Core 1.0, section 5.1.2): formatted, street_address (lines separated
-         * by a newline), locality, region and postal_code, each only when known; null without any address.
+         * by a newline), locality, region and postal_code, each only when known; empty without any address.
          * There is no country: the directory holds US addresses only.
          */
         public Map<String, String> addressClaim() {
             final List<String> street = Stream.of(line1, line2).filter(Directory::present).toList();
-            final String cityLine = String.join(" ", Stream.of(
-                    present(city) ? city + (present(state) || present(postalCode) ? "," : "") : null,
-                    state, postalCode).filter(Directory::present).toList());
+            final boolean stateOrZip = present(state) || present(postalCode);
+            final String cityPart = present(city) && stateOrZip ? city + "," : city;
+            final String cityLine = String.join(" ",
+                    Stream.of(cityPart, state, postalCode).filter(Directory::present).toList());
             final List<String> formatted = new ArrayList<>(street);
             if (!cityLine.isEmpty()) {
                 formatted.add(cityLine);
             }
             if (formatted.isEmpty()) {
-                return null;
+                return Map.of();
             }
             final Map<String, String> c = new LinkedHashMap<>();
             c.put(ADDRESS_FORMATTED, String.join(NEW_LINE, formatted));

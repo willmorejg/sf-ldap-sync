@@ -199,7 +199,7 @@ public class TokenService {
         if (type != null && cfg.claims().contactFor().contains(type)) {
             claim(c, CLAIM_PHONE_NUMBER, user.contact().phone());
             final Map<String, String> address = user.contact().addressClaim();
-            if (address != null) {
+            if (!address.isEmpty()) {
                 c.setClaim(CLAIM_ADDRESS, address);
             }
         }
