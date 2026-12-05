@@ -254,7 +254,20 @@ public final class PersonWriter {
             replaceIfDifferent(mods, e, ACME_SALESFORCE_ID, List.of(spec.sfId()));
         }
         spec.attributes().forEach((name, values) -> replaceIfDifferent(mods, e, name, values));
+        grantMods(mods, e, spec, p);
+        activationMods(mods, e, spec, p, r);
 
+        if (mods.isEmpty()) {
+            r.inc(key(p, COUNT_UNCHANGED));
+        } else {
+            dir.modify(dn, mods);
+            r.inc(key(p, COUNT_UPDATED));
+        }
+    }
+
+    /** Value-level changes to the grants the spec carries (null grants are left alone). */
+    private static void grantMods(final List<Modification> mods, final Entry e, final PersonSpec spec,
+                                  final Profile p) {
         if (spec.accountDns() != null) {
             addDiff(mods, ACME_ACCOUNT_DN, ValueDiff.diff(values(e, ACME_ACCOUNT_DN), spec.accountDns(),
                     p.grantScope(), p.pruneGrants(), DnUtil::normalize));
@@ -267,7 +280,11 @@ public final class PersonWriter {
             addDiff(mods, ACME_POLICY_NUMBER, ValueDiff.diff(values(e, ACME_POLICY_NUMBER), spec.policyNumbers(),
                     v -> true, true, v -> v.trim().toLowerCase(Locale.ROOT)));
         }
+    }
 
+    /** Lock a person Salesforce or the CSV marks inactive; unlock one marked active again. */
+    private static void activationMods(final List<Modification> mods, final Entry e, final PersonSpec spec,
+                                       final Profile p, final SyncReport r) {
         final boolean deactivated = e.hasAttribute(ACME_DEACTIVATED);
         if (spec.active() && deactivated) {
             mods.add(new Modification(ModificationType.DELETE, ACME_DEACTIVATED));
@@ -278,13 +295,6 @@ public final class PersonWriter {
         } else if (!spec.active() && !deactivated) {
             mods.addAll(lockMods());
             r.inc(key(p, COUNT_DEACTIVATED));
-        }
-
-        if (mods.isEmpty()) {
-            r.inc(key(p, COUNT_UNCHANGED));
-        } else {
-            dir.modify(dn, mods);
-            r.inc(key(p, COUNT_UPDATED));
         }
     }
 

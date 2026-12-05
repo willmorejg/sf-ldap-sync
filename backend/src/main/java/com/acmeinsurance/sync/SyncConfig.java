@@ -20,10 +20,10 @@ public interface SyncConfig {
 
     Safety safety();
 
-    /*
-     * Schedule and CDC settings are read by the YAML routes through {{...}}
-     * placeholders. They are declared here because every property under the
-     * "sync" prefix must map, or config validation fails at startup.
+    /**
+     * Schedule settings, like the CDC settings below, are read only by the YAML routes (as property placeholders).
+     * They are declared here because every property under the sync prefix must map, or config validation fails at
+     * startup.
      */
     Schedule schedule();
 

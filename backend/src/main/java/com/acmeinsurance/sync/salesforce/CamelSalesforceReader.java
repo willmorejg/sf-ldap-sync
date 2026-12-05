@@ -1,5 +1,6 @@
 package com.acmeinsurance.sync.salesforce;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -42,7 +43,7 @@ public class CamelSalesforceReader implements SalesforceReader {
     }
 
     @Override
-    public List<Map<String, Object>> query(final String soql) throws Exception {
+    public List<Map<String, Object>> query(final String soql) throws IOException {
         final List<Map<String, Object>> records = new ArrayList<>();
         // The SOQL (and, for queryMore, the nextRecordsUrl) is read from the body
         // when no sObjectQuery header or option is set.

@@ -102,8 +102,10 @@ final class CoreLogicTest {
     void csvColumnsPresentReplaceAndAbsentAreLeftAlone() {
         final var header = CsvRowMapper.canonicalHeader(List.of("UID", "sn", "policynumbers", "Active"));
         assertEquals("policyNumbers", header.get("policynumbers"));
-        assertThrows(IllegalArgumentException.class, () -> CsvRowMapper.canonicalHeader(List.of("uid", "surname")));
-        assertThrows(IllegalArgumentException.class, () -> CsvRowMapper.canonicalHeader(List.of("sn")));
+        final List<String> unknownColumn = List.of("uid", "surname");
+        final List<String> noUid = List.of("sn");
+        assertThrows(IllegalArgumentException.class, () -> CsvRowMapper.canonicalHeader(unknownColumn));
+        assertThrows(IllegalArgumentException.class, () -> CsvRowMapper.canonicalHeader(noUid));
 
         final var row =
                 CsvRowMapper.map(Map.of("uid", "m1001", "sn", "", "policyNumbers", "PA-1 | HO-2|", "active", "no"));

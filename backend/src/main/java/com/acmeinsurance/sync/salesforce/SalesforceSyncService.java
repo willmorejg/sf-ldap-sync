@@ -88,6 +88,8 @@ import jakarta.inject.Provider;
 public class SalesforceSyncService {
 
     private static final Logger LOG = Logger.getLogger(SalesforceSyncService.class);
+    /** Starts every message about one account record. */
+    private static final String ACCOUNT = "account ";
     private static final String[] ACCOUNT_ATTRS = {OBJECT_CLASS, CN, DISPLAY_NAME, ACME_SALESFORCE_ID, ACME_SOURCE,
         ACME_UNDERWRITING_COMPANY_DN};
 
@@ -133,7 +135,7 @@ public class SalesforceSyncService {
     }
 
     /** Called for each Salesforce change event; the next debounce tick runs a sync. */
-    public void markDirty(final Object event) {
+    public void markDirty() {
         dirty.set(true);
     }
 
@@ -167,7 +169,7 @@ public class SalesforceSyncService {
         r.set(key(SCOPE_ACCOUNTS, COUNT_SKIPPED_OTHER_TYPES), mapped.skipped());
 
         final AccountTreePlanner.Plan plan = AccountTreePlanner.plan(mapped.nodes(), base);
-        plan.rejected().forEach(x -> r.error("account " + x.node().sfId() + " (" + x.node().cn() + "): " + x.reason()));
+        plan.rejected().forEach(x -> r.error(ACCOUNT + x.node().sfId() + " (" + x.node().cn() + "): " + x.reason()));
 
         final Set<String> failed = new HashSet<>();
         for (final AccountLevel level : AccountLevel.values()) {
@@ -176,26 +178,33 @@ public class SalesforceSyncService {
                     dir.searchAll(base, SearchScope.SUB, Filter.createPresenceFilter(ACME_SALESFORCE_ID),
                             ACCOUNT_ATTRS));
             for (final AccountTreePlanner.Planned p : plan.ordered()) {
-                if (p.node().level() != level) {
-                    continue;
-                }
-                final String id = p.node().sfId();
-                if (p.node().parentSfId() != null && failed.contains(p.node().parentSfId())) {
-                    failed.add(id);
-                    r.error("account " + id + ": skipped because its parent could not be written");
-                    continue;
-                }
-                try {
-                    if (!upsertAccount(dir, p, existing.get(id), companies, r)) {
-                        failed.add(id);
-                    }
-                } catch (final LDAPException e) {
-                    failed.add(id);
-                    r.error("account " + id + " at " + p.dn() + ": " + e.getExceptionMessage());
+                if (p.node().level() == level && !writeAccount(dir, p, existing.get(p.node().sfId()), companies,
+                        failed, r)) {
+                    failed.add(p.node().sfId());
                 }
             }
         }
         removeAccounts(dir, base, plan.seenIds(), rows.size(), r);
+    }
+
+    /**
+     * @param failed records not written so far; a record under one of them is skipped
+     * @return false if the record was not written (its children are then skipped)
+     */
+    private boolean writeAccount(final LdapDirectory dir, final AccountTreePlanner.Planned p,
+                                 final SearchResultEntry existing, final Map<String, String> companies,
+                                 final Set<String> failed, final SyncReport r) {
+        final String id = p.node().sfId();
+        if (p.node().parentSfId() != null && failed.contains(p.node().parentSfId())) {
+            r.error(ACCOUNT + id + ": skipped because its parent could not be written");
+            return false;
+        }
+        try {
+            return upsertAccount(dir, p, existing, companies, r);
+        } catch (final LDAPException e) {
+            r.error(ACCOUNT + id + " at " + p.dn() + ": " + e.getExceptionMessage());
+            return false;
+        }
     }
 
     /** @return false if the record could not be written (its children are then skipped) */
@@ -208,33 +217,49 @@ public class SalesforceSyncService {
             if (atDn != null) {
                 return adoptAccount(dir, p, atDn, companies, r);
             }
-            final Entry e = new Entry(p.dn());
-            e.addAttribute(OBJECT_CLASS, n.level().objectClass(), OC_ACME_SYNC_MANAGED);
-            e.addAttribute(CN, n.cn());
-            e.addAttribute(ACME_SALESFORCE_ID, n.sfId());
-            e.addAttribute(ACME_SOURCE, SOURCE_SALESFORCE);
-            if (n.displayName() != null) {
-                e.addAttribute(DISPLAY_NAME, n.displayName());
-            }
-            final Modification company = underwritingCompanyChange(n, null, companies, r);
-            if (company != null) {
-                e.addAttribute(company.getAttribute());
-            }
-            dir.add(e);
-            r.inc(key(SCOPE_ACCOUNTS, COUNT_CREATED));
+            createAccount(dir, p, companies, r);
             return true;
         }
 
         final String owner = existing.getAttributeValue(ACME_SOURCE);
         if (!SOURCE_SALESFORCE.equalsIgnoreCase(owner)) {
-            r.error("account " + n.sfId() + ": " + existing.getDN() + " is owned by '" + owner + "', not the Salesforce sync");
+            r.error(ACCOUNT + n.sfId() + ": " + existing.getDN() + " is owned by '" + owner
+                    + "', not the Salesforce sync");
             return false;
         }
         if (!existing.hasObjectClass(n.level().objectClass())) {
-            r.error("account " + n.sfId() + ": record type changed to " + n.level().label() + "; delete "
+            r.error(ACCOUNT + n.sfId() + ": record type changed to " + n.level().label() + "; delete "
                     + existing.getDN() + " and the next run recreates it");
             return false;
         }
+        updateAccount(dir, p, existing, companies, r);
+        return true;
+    }
+
+    private void createAccount(final LdapDirectory dir, final AccountTreePlanner.Planned p,
+                               final Map<String, String> companies, final SyncReport r) throws LDAPException {
+        final var n = p.node();
+        final Entry e = new Entry(p.dn());
+        e.addAttribute(OBJECT_CLASS, n.level().objectClass(), OC_ACME_SYNC_MANAGED);
+        e.addAttribute(CN, n.cn());
+        e.addAttribute(ACME_SALESFORCE_ID, n.sfId());
+        e.addAttribute(ACME_SOURCE, SOURCE_SALESFORCE);
+        if (n.displayName() != null) {
+            e.addAttribute(DISPLAY_NAME, n.displayName());
+        }
+        final Modification company = underwritingCompanyChange(n, null, companies, r);
+        if (company != null) {
+            e.addAttribute(company.getAttribute());
+        }
+        dir.add(e);
+        r.inc(key(SCOPE_ACCOUNTS, COUNT_CREATED));
+    }
+
+    /** Renames or moves an account the sync owns to where the plan puts it, then brings its attributes up to date. */
+    private void updateAccount(final LdapDirectory dir, final AccountTreePlanner.Planned p,
+                               final SearchResultEntry existing, final Map<String, String> companies,
+                               final SyncReport r) throws LDAPException {
+        final var n = p.node();
         String dn = existing.getDN();
         if (!DnUtil.sameDn(dn, p.dn())) {
             final DN target = new DN(p.dn());
@@ -261,7 +286,6 @@ public class SalesforceSyncService {
         } else {
             r.inc(key(SCOPE_ACCOUNTS, COUNT_UNCHANGED));
         }
-        return true;
     }
 
     private boolean adoptAccount(final LdapDirectory dir, final AccountTreePlanner.Planned p,
@@ -270,17 +294,17 @@ public class SalesforceSyncService {
         final var n = p.node();
         final String otherId = atDn.getAttributeValue(ACME_SALESFORCE_ID);
         if (otherId != null) {
-            r.error("account " + n.sfId() + ": " + p.dn() + " already holds Salesforce record " + otherId
+            r.error(ACCOUNT + n.sfId() + ": " + p.dn() + " already holds Salesforce record " + otherId
                     + " (two records share cn '" + n.cn() + "' under the same parent?)");
             return false;
         }
         if (!cfg.safety().adoptUnowned()) {
-            r.error("account " + n.sfId() + ": " + p.dn() + " was created by hand; set "
+            r.error(ACCOUNT + n.sfId() + ": " + p.dn() + " was created by hand; set "
                     + "sync.safety.adopt-unowned=true to let the sync take it over");
             return false;
         }
         if (!atDn.hasObjectClass(n.level().objectClass())) {
-            r.error("account " + n.sfId() + ": " + p.dn() + " is not a " + n.level().objectClass());
+            r.error(ACCOUNT + n.sfId() + ": " + p.dn() + " is not a " + n.level().objectClass());
             return false;
         }
         final List<Modification> mods = new ArrayList<>();
@@ -370,7 +394,7 @@ public class SalesforceSyncService {
                 final String why = LdapDirectory.isResult(ex, ResultCode.NOT_ALLOWED_ON_NONLEAF)
                         ? "it still has child entries the sync does not own"
                         : ex.getExceptionMessage();
-                r.error("account " + e.getDN() + " is gone from Salesforce but was not deleted: " + why);
+                r.error(ACCOUNT + e.getDN() + " is gone from Salesforce but was not deleted: " + why);
             }
         }
     }
@@ -410,8 +434,7 @@ public class SalesforceSyncService {
 
         final PersonWriter writer = new PersonWriter(dir, cfg.ldap().peopleDn());
         final var profile = new PersonWriter.Profile(SOURCE_SALESFORCE, USER_TYPE_AGENT, ag.ou(),
-                // acmeFeatureAccess so special agents can be given feature grants by hand;
-                // the sync itself never touches acmeFeatureDN.
+                // acmeFeatureAccess lets special agents be given feature grants by hand (never by the sync)
                 List.of(OC_INET_ORG_PERSON, OC_ACME_USER, OC_ACME_ACCOUNT_ACCESS, OC_ACME_FEATURE_ACCESS),
                 ag.passwordPolicy(),
                 dn -> DnUtil.isUnder(dn, agencies), ag.pruneGrants(), cfg.safety().adoptUnowned());

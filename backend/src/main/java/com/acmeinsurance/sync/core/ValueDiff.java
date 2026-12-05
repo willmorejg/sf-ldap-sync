@@ -5,8 +5,8 @@ import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.function.UnaryOperator;
 
 /**
  * Value-level difference for a multi-valued attribute such as acmeAccountDN.
@@ -35,7 +35,7 @@ public final class ValueDiff {
      */
     public static Diff diff(final Collection<String> existing, final Collection<String> desired,
                             final Predicate<String> inScope, final boolean prune,
-                            final Function<String, String> normalizer) {
+                            final UnaryOperator<String> normalizer) {
         final Map<String, String> have = index(existing, normalizer);
         final Map<String, String> want = index(desired, normalizer);
         final List<String> add = new ArrayList<>();
@@ -56,7 +56,7 @@ public final class ValueDiff {
     }
 
     private static Map<String, String> index(final Collection<String> values,
-                                             final Function<String, String> normalizer) {
+                                             final UnaryOperator<String> normalizer) {
         final Map<String, String> m = new LinkedHashMap<>();
         if (values != null) {
             for (final String v : values) {

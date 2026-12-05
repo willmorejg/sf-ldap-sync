@@ -137,7 +137,7 @@ final class SalesforceSyncServiceTest {
     }
 
     @Test
-    void secondRunChangesNothing() throws Exception {
+    void secondRunChangesNothing() {
         sync();
         final Map<String, Object> report = sync();
 
