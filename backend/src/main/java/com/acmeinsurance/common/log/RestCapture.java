@@ -33,6 +33,8 @@ import jakarta.ws.rs.core.MediaType;
  * writes them. Templates and streams are left out: HttpLog only describes such bodies.</li>
  * </ul>
  */
+// @Singleton, not @ApplicationScoped: Quarkus REST builds its filters at static init and calls them directly;
+// a client proxy would add nothing.
 @Singleton
 public final class RestCapture {
 

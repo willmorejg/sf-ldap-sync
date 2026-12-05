@@ -17,6 +17,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.logging.Handler;
 import java.util.logging.LogRecord;
@@ -50,12 +51,15 @@ class HttpLogTest {
 
     /** Every record logged while a test runs, from any logger. */
     private final List<ExtLogRecord> records = new CopyOnWriteArrayList<>();
+    /** Released once per record, so a test can wait for the next one. */
+    private final Semaphore published = new Semaphore(0);
     private final Handler capture = new Handler() {
         @Override
         public void publish(final LogRecord r) {
             final ExtLogRecord e = (ExtLogRecord) r;
             e.copyMdc();
             records.add(e);
+            published.release();
         }
 
         @Override
@@ -102,7 +106,7 @@ class HttpLogTest {
             if (lines.size() >= 2) {
                 break;
             }
-            Thread.sleep(20);
+            published.tryAcquire(Math.max(0, until - System.nanoTime()), TimeUnit.NANOSECONDS);
         } while (System.nanoTime() < until);
         return lines;
     }
@@ -238,7 +242,7 @@ class HttpLogTest {
     }
 
     @Test
-    void theAngularAppAndQuarkusPathsAreNotLogged() throws InterruptedException {
+    void theAngularAppAndQuarkusPathsAreNotLogged() {
         given().get("/q/openapi").then().header("X-Trace-Id", org.hamcrest.Matchers.nullValue());
         given().get("/people/agent");
         assertTrue(records.stream().noneMatch(r -> HttpLog.class.getName().equals(r.getLoggerName())),

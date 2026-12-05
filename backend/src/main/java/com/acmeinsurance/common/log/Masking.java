@@ -43,7 +43,7 @@ public final class Masking {
     private static final Pattern JWT = Pattern.compile("eyJ[A-Za-z0-9_-]{1,8192}+\\.[A-Za-z0-9_-]{1,8192}+"
             + "\\.[A-Za-z0-9_-]{0,8192}+");
     private static final Pattern SCHEME_CREDENTIALS =
-            Pattern.compile("(?i)\\b(Bearer|Basic)\\s{1,5}+[A-Za-z0-9._~+/-]{1,8192}+=*+");
+            Pattern.compile("\\b((?i:Bearer|Basic))\\s{1,5}+[A-Za-z0-9._~+/-]{1,8192}+=*+");
     /** name=value or "name": "value" in free text; the name is checked in code. */
     private static final Pattern KEY_VALUE = Pattern.compile(
             "(\"?)([A-Za-z][A-Za-z0-9_.-]{0,63}+)\\1\\s{0,5}+[:=]\\s{0,5}+"
@@ -54,14 +54,14 @@ public final class Masking {
     private static final String YAML = "yaml";
     private static final String JAVASCRIPT = "javascript";
 
-    private final ObjectMapper json;
-    private final List<String> sensitive;
+    private final ObjectMapper mapper;
+    private final List<String> sensitiveNames;
 
-    public Masking(final ObjectMapper json, final List<String> extraKeys) {
-        this.json = json;
+    public Masking(final ObjectMapper mapper, final List<String> extraKeys) {
+        this.mapper = mapper;
         final List<String> s = new ArrayList<>(SENSITIVE);
         extraKeys.stream().map(Masking::normalize).filter(k -> !k.isEmpty()).forEach(s::add);
-        this.sensitive = List.copyOf(s);
+        this.sensitiveNames = List.copyOf(s);
     }
 
     /** A request URI (path and query) with secrets in the query masked. */
@@ -123,8 +123,8 @@ public final class Masking {
 
     String json(final String body) {
         try {
-            final JsonNode tree = json.readTree(body);
-            return tree == null ? text(body) : json.writeValueAsString(mask(tree, false));
+            final JsonNode tree = mapper.readTree(body);
+            return tree == null ? text(body) : mapper.writeValueAsString(mask(tree, false));
         } catch (final JsonProcessingException _) {
             return text(body);
         }
@@ -176,7 +176,7 @@ public final class Masking {
         if (param && SENSITIVE_PARAMS.contains(n)) {
             return true;
         }
-        for (final String s : sensitive) {
+        for (final String s : sensitiveNames) {
             if (n.contains(s)) {
                 return true;
             }

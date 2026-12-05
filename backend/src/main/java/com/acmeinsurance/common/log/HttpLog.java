@@ -47,6 +47,8 @@ import jakarta.inject.Singleton;
  * request it takes, which an HTTP/2 request refuses once its body has been read. A request no part of the app
  * took (a 404 from Vert.x) gets its request line, without a body, just before its response line.
  */
+// @Singleton, not @ApplicationScoped: it registers a Vert.x route at startup and runs on every logged request,
+// so it is created eagerly and needs no client proxy.
 @Singleton
 public final class HttpLog {
 

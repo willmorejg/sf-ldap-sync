@@ -21,7 +21,8 @@ import jakarta.inject.Singleton;
  * has read the request body, which goes to the request line; when it is done (before platform-http writes the
  * response), the response body is handed over.
  */
-// Unremovable: nothing injects it; Camel finds it in the registry when it starts.
+// @Singleton, not @ApplicationScoped: Camel looks it up once at startup and keeps it, so no client proxy is
+// needed. Unremovable: nothing injects it; Camel finds it in the registry when it starts.
 @Singleton
 @Unremovable
 public final class CamelCapture implements RoutePolicyFactory {
