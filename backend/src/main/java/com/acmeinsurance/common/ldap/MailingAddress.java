@@ -88,8 +88,10 @@ public final class MailingAddress {
         if (attrs.containsKey(STREET)) {
             final String[] lines = lines(first(attrs.get(STREET)));
             attrs.put(STREET, listOf(lines[0]));
-            if (!attrs.containsKey(ACME_ADDRESS_LINE2) || lines[1] != null) {
+            if (lines[1] != null) {
                 attrs.put(ACME_ADDRESS_LINE2, listOf(lines[1]));
+            } else {
+                attrs.putIfAbsent(ACME_ADDRESS_LINE2, listOf(null));
             }
         }
         attrs.computeIfPresent(ACME_ADDRESS_LINE2, (_, v) -> listOf(trimToNull(first(v))));

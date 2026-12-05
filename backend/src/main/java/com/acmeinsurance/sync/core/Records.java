@@ -13,11 +13,11 @@ public final class Records {
      * {@code RecordType.DeveloperName}, as a trimmed string, or null when any part
      * of the path is missing, null or blank.
      */
-    public static String path(final Map<String, Object> record, final String dottedPath) {
-        if (record == null || dottedPath == null || dottedPath.isBlank()) {
+    public static String path(final Map<String, Object> rec, final String dottedPath) {
+        if (rec == null || dottedPath == null || dottedPath.isBlank()) {
             return null;
         }
-        Object current = record;
+        Object current = rec;
         for (final String part : dottedPath.split("\\.")) {
             if (!(current instanceof Map<?, ?> map)) {
                 return null;
@@ -35,8 +35,8 @@ public final class Records {
     }
 
     /** Interprets a Salesforce boolean field; missing means {@code defaultValue}. */
-    public static boolean bool(final Map<String, Object> record, final String dottedPath, final boolean defaultValue) {
-        final String v = path(record, dottedPath);
+    public static boolean bool(final Map<String, Object> rec, final String dottedPath, final boolean defaultValue) {
+        final String v = path(rec, dottedPath);
         return v == null ? defaultValue : Boolean.parseBoolean(v);
     }
 }

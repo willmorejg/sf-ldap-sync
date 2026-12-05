@@ -23,6 +23,8 @@ import jakarta.inject.Singleton;
 public class SalesforceComponentProducer {
 
     @Produces
+    // @Singleton, not @ApplicationScoped: Camel takes the component from the registry once and keeps it, so a
+    // client proxy would add nothing.
     @Singleton
     @Named("salesforce")
     SalesforceComponent salesforce(final SyncConfig cfg) {

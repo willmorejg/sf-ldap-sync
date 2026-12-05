@@ -18,6 +18,8 @@ public class LdapProducer {
 
     /** Created on first use, so the app still starts while OpenLDAP is down. */
     @Produces
+    // @Singleton, not @ApplicationScoped: LdapDirectory has no no-args constructor for a client proxy, and one
+    // instance (still made on first use) is all the sync needs.
     @Singleton
     LdapDirectory directory(final LdapConnections connections, final LdapConfig ldap, final SyncConfig cfg)
             throws LDAPException, GeneralSecurityException {

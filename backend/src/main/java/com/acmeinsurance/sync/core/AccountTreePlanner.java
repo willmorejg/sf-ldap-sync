@@ -63,39 +63,45 @@ public final class AccountTreePlanner {
                     .sorted(byCnThenId)
                     .toList();
             for (final AccountNode n : atLevel) {
-                String parentDn;
-                if (level.parent() == null) {
-                    parentDn = agenciesDn;
+                final String problem = parentProblem(n, byId, dnById);
+                final String parentDn = level.parent() == null ? agenciesDn : dnById.get(n.parentSfId());
+                if (problem != null) {
+                    rejected.add(new Rejected(n, problem));
+                } else if (!usedDns.add(Dns.child(CN, n.cn(), parentDn).toLowerCase(Locale.ROOT))) {
+                    rejected.add(new Rejected(n,
+                            "cn '" + n.cn() + "' is already used by another record under the same parent"));
                 } else {
-                    if (n.parentSfId() == null) {
-                        rejected.add(new Rejected(n, level.label() + " has no parent " + level.parent().label()));
-                        continue;
-                    }
-                    final AccountNode parent = byId.get(n.parentSfId());
-                    if (parent == null) {
-                        rejected.add(new Rejected(n, PARENT + n.parentSfId() + " is not in the query result"));
-                        continue;
-                    }
-                    if (parent.level() != level.parent()) {
-                        rejected.add(new Rejected(n, PARENT + parent.sfId() + " is a " + parent.level().label()
-                                + "; a " + level.label() + " must sit under a " + level.parent().label()));
-                        continue;
-                    }
-                    parentDn = dnById.get(parent.sfId());
-                    if (parentDn == null) {
-                        rejected.add(new Rejected(n, PARENT + parent.sfId() + " was itself rejected"));
-                        continue;
-                    }
+                    final String dn = Dns.child(CN, n.cn(), parentDn);
+                    dnById.put(n.sfId(), dn);
+                    ordered.add(new Planned(n, dn, parentDn));
                 }
-                final String dn = Dns.child(CN, n.cn(), parentDn);
-                if (!usedDns.add(dn.toLowerCase(Locale.ROOT))) {
-                    rejected.add(new Rejected(n, "cn '" + n.cn() + "' is already used by another record under the same parent"));
-                    continue;
-                }
-                dnById.put(n.sfId(), dn);
-                ordered.add(new Planned(n, dn, parentDn));
             }
         }
         return new Plan(ordered, rejected, seen);
+    }
+
+    /**
+     * Why a record cannot go under its parent, or null when it can (an agency always can).
+     *
+     * @param dnById DNs of the records placed so far; parents are placed before their children
+     */
+    private static String parentProblem(final AccountNode n, final Map<String, AccountNode> byId,
+                                        final Map<String, String> dnById) {
+        final AccountLevel level = n.level();
+        if (level.parent() == null) {
+            return null;
+        }
+        if (n.parentSfId() == null) {
+            return level.label() + " has no parent " + level.parent().label();
+        }
+        final AccountNode parent = byId.get(n.parentSfId());
+        if (parent == null) {
+            return PARENT + n.parentSfId() + " is not in the query result";
+        }
+        if (parent.level() != level.parent()) {
+            return PARENT + parent.sfId() + " is a " + parent.level().label() + "; a " + level.label()
+                    + " must sit under a " + level.parent().label();
+        }
+        return dnById.containsKey(parent.sfId()) ? null : PARENT + parent.sfId() + " was itself rejected";
     }
 }

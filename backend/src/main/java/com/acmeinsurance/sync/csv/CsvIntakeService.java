@@ -20,6 +20,7 @@ import static com.acmeinsurance.common.Constants.USER_TYPE_INTERNAL;
 import static com.acmeinsurance.common.Constants.USER_TYPE_MEMBER;
 import static com.acmeinsurance.common.Constants.USER_TYPE_OTHER;
 
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.Reader;
@@ -92,13 +93,13 @@ public class CsvIntakeService {
      *                 the folder decides the user type
      * @throws IllegalStateException if any row failed, so Camel moves the file to .failed
      */
-    public Map<String, Object> load(final InputStream in, final String fileName) throws Exception {
+    public Map<String, Object> load(final InputStream in, final String fileName) throws IOException {
         final String type = fileName.replace('\\', '/').split(PATH_SEPARATOR)[0];
         final PersonWriter.Profile profile = profileFor(type);
         final LdapDirectory dir = directory.get();
         final PersonWriter writer = new PersonWriter(dir, cfg.ldap().peopleDn());
         final SyncReport r = new SyncReport("csv " + fileName);
-        Map<String, String> accountDnBySfId = null;
+        final AccountIndex accounts = new AccountIndex(dir);
 
         final CSVFormat format = CSVFormat.DEFAULT.builder()
                 .setHeader().setSkipHeaderRecord(true).setTrim(true).setIgnoreEmptyLines(true).get();
@@ -108,22 +109,7 @@ public class CsvIntakeService {
             for (final CSVRecord rec : parser) {
                 final String line = "line " + (rec.getRecordNumber() + 1);
                 try {
-                    final Map<String, String> row = new LinkedHashMap<>();
-                    header.forEach((col, canonical) -> row.put(canonical, rec.isSet(col) ? rec.get(col) : ""));
-                    final CsvRowMapper.Row mapped = CsvRowMapper.map(row);
-                    checkAllowed(type, mapped);
-                    PersonSpec spec = mapped.spec();
-                    if (mapped.featureRefs() != null) {
-                        spec = spec.withFeatureDns(resolveFeatures(mapped.featureRefs()));
-                    }
-                    if (mapped.accountRefs() != null) {
-                        if (accountDnBySfId == null
-                                && mapped.accountRefs().stream().anyMatch(s -> s.startsWith(REF_SALESFORCE_PREFIX))) {
-                            accountDnBySfId = loadAccountIndex(dir);
-                        }
-                        spec = spec.withAccountDns(resolve(mapped.accountRefs(), accountDnBySfId));
-                    }
-                    writer.upsert(spec, profile, r);
+                    writer.upsert(rowSpec(header, rec, type, accounts), profile, r);
                 } catch (final LDAPException e) {
                     r.error(line + ": " + e.getExceptionMessage());
                 } catch (final IllegalArgumentException e) {
@@ -138,6 +124,27 @@ public class CsvIntakeService {
                     + r.toMap());
         }
         return r.toMap();
+    }
+
+    /**
+     * One row as a person, with its feature and account references resolved to DNs.
+     *
+     * @param header the file's column names to their canonical names
+     */
+    private PersonSpec rowSpec(final Map<String, String> header, final CSVRecord rec, final String type,
+                               final AccountIndex accounts) throws LDAPException {
+        final Map<String, String> row = new LinkedHashMap<>();
+        header.forEach((col, canonical) -> row.put(canonical, rec.isSet(col) ? rec.get(col) : ""));
+        final CsvRowMapper.Row mapped = CsvRowMapper.map(row);
+        checkAllowed(type, mapped);
+        PersonSpec spec = mapped.spec();
+        if (mapped.featureRefs() != null) {
+            spec = spec.withFeatureDns(resolveFeatures(mapped.featureRefs()));
+        }
+        if (mapped.accountRefs() != null) {
+            spec = spec.withAccountDns(resolve(mapped.accountRefs(), accounts.forRefs(mapped.accountRefs())));
+        }
+        return spec;
     }
 
     private PersonWriter.Profile profileFor(final String type) {
@@ -223,12 +230,31 @@ public class CsvIntakeService {
         return dns;
     }
 
-    private Map<String, String> loadAccountIndex(final LdapDirectory dir) throws LDAPException {
-        final Map<String, String> m = new HashMap<>();
-        for (final SearchResultEntry e : dir.searchAll(cfg.ldap().accountsDn(), SearchScope.SUB,
-                Filter.createPresenceFilter(ACME_SALESFORCE_ID), ACME_SALESFORCE_ID)) {
-            m.put(e.getAttributeValue(ACME_SALESFORCE_ID), e.getDN());
+    /** Salesforce ID to DN of the synced accounts, read once: the first time a row names an account by its ID. */
+    private final class AccountIndex {
+
+        private final LdapDirectory dir;
+        private Map<String, String> bySfId;
+
+        AccountIndex(final LdapDirectory dir) {
+            this.dir = dir;
         }
-        return m;
+
+        /** The index, or null while no row has named an account by Salesforce ID. */
+        Map<String, String> forRefs(final Set<String> refs) throws LDAPException {
+            if (bySfId == null && refs.stream().anyMatch(s -> s.startsWith(REF_SALESFORCE_PREFIX))) {
+                bySfId = load();
+            }
+            return bySfId;
+        }
+
+        private Map<String, String> load() throws LDAPException {
+            final Map<String, String> m = new HashMap<>();
+            for (final SearchResultEntry e : dir.searchAll(cfg.ldap().accountsDn(), SearchScope.SUB,
+                    Filter.createPresenceFilter(ACME_SALESFORCE_ID), ACME_SALESFORCE_ID)) {
+                m.put(e.getAttributeValue(ACME_SALESFORCE_ID), e.getDN());
+            }
+            return m;
+        }
     }
 }

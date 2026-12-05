@@ -12,7 +12,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Function;
+import java.util.function.UnaryOperator;
 
 import com.acmeinsurance.common.ldap.MailingAddress;
 
@@ -62,7 +62,7 @@ public final class AgentMapper {
      */
     public static Result map(final List<Map<String, Object>> users,
                              final Map<String, Set<String>> entitlementsByContact,
-                             final Mapping m, final Function<String, String> accountDnBySfId) {
+                             final Mapping m, final UnaryOperator<String> accountDnBySfId) {
         final List<PersonSpec> people = new ArrayList<>();
         final List<String> warnings = new ArrayList<>();
         int skipped = 0;
@@ -76,52 +76,63 @@ public final class AgentMapper {
             }
             final String id = SalesforceIds.to18(rawId);
             final boolean active = Records.bool(r, m.activeField(), true);
-
-            final Map<String, List<String>> attrs = new LinkedHashMap<>();
-            m.attributes().forEach((ldapAttr, field) -> {
-                final String v = Records.path(r, field);
-                attrs.put(ldapAttr, v == null ? List.of() : List.of(v));
-            });
-            try {
-                MailingAddress.normalize(attrs);
-            } catch (final IllegalArgumentException e) {
-                // Like an unknown underwriting company: report it, and keep what the directory has.
-                warnings.add(uid + ": " + e.getMessage() + "; the directory keeps its ZIP code");
-                attrs.remove(POSTAL_CODE);
-                MailingAddress.normalize(attrs);
-            }
-            if (attrs.getOrDefault(SN, List.of()).isEmpty()) {
-                attrs.put(SN, List.of(uid));
-            }
-            if (attrs.getOrDefault(CN, List.of()).isEmpty()) {
-                final String given = first(attrs.get(GIVEN_NAME));
-                final String sn = first(attrs.get(SN));
-                attrs.put(CN, List.of(given == null ? sn : given + " " + sn));
-            }
-
-            final Set<String> accountIds = new LinkedHashSet<>();
-            if (m.agencyField() != null) {
-                final String agency = Records.path(r, m.agencyField());
-                if (SalesforceIds.isValid(agency)) {
-                    accountIds.add(SalesforceIds.to18(agency));
-                }
-            }
-            final String contact = SalesforceIds.normalize(validOrNull(Records.path(r, m.contactField())));
-            if (contact != null) {
-                accountIds.addAll(entitlementsByContact.getOrDefault(contact, Set.of()));
-            }
             final Set<String> dns = new LinkedHashSet<>();
-            for (final String accountId : accountIds) {
+            for (final String accountId : accountIds(r, m, entitlementsByContact)) {
                 final String dn = accountDnBySfId.apply(accountId);
                 if (dn == null) {
-                    warnings.add(uid + ": account " + accountId + " is not in the directory (not an agency/agreement/book, or rejected)");
+                    warnings.add(uid + ": account " + accountId
+                            + " is not in the directory (not an agency/agreement/book, or rejected)");
                 } else {
                     dns.add(dn);
                 }
             }
-            people.add(new PersonSpec(uid, id, active, attrs, dns, null));
+            people.add(new PersonSpec(uid, id, active, attributes(r, m, uid, warnings), dns, null));
         }
         return new Result(people, skipped, warnings);
+    }
+
+    /** The mapped attributes, with the mailing address normalized and sn and cn filled in when Salesforce has none. */
+    private static Map<String, List<String>> attributes(final Map<String, Object> r, final Mapping m,
+                                                        final String uid, final List<String> warnings) {
+        final Map<String, List<String>> attrs = new LinkedHashMap<>();
+        m.attributes().forEach((ldapAttr, field) -> {
+            final String v = Records.path(r, field);
+            attrs.put(ldapAttr, v == null ? List.of() : List.of(v));
+        });
+        try {
+            MailingAddress.normalize(attrs);
+        } catch (final IllegalArgumentException e) {
+            // Like an unknown underwriting company: report it, and keep what the directory has.
+            warnings.add(uid + ": " + e.getMessage() + "; the directory keeps its ZIP code");
+            attrs.remove(POSTAL_CODE);
+            MailingAddress.normalize(attrs);
+        }
+        if (attrs.getOrDefault(SN, List.of()).isEmpty()) {
+            attrs.put(SN, List.of(uid));
+        }
+        if (attrs.getOrDefault(CN, List.of()).isEmpty()) {
+            final String given = first(attrs.get(GIVEN_NAME));
+            final String sn = first(attrs.get(SN));
+            attrs.put(CN, List.of(given == null ? sn : given + " " + sn));
+        }
+        return attrs;
+    }
+
+    /** 18-character IDs of the user's own agency and of the accounts their contact is entitled to. */
+    private static Set<String> accountIds(final Map<String, Object> r, final Mapping m,
+                                          final Map<String, Set<String>> entitlementsByContact) {
+        final Set<String> accountIds = new LinkedHashSet<>();
+        if (m.agencyField() != null) {
+            final String agency = Records.path(r, m.agencyField());
+            if (SalesforceIds.isValid(agency)) {
+                accountIds.add(SalesforceIds.to18(agency));
+            }
+        }
+        final String contact = SalesforceIds.normalize(validOrNull(Records.path(r, m.contactField())));
+        if (contact != null) {
+            accountIds.addAll(entitlementsByContact.getOrDefault(contact, Set.of()));
+        }
+        return accountIds;
     }
 
     private static String first(final List<String> values) {
