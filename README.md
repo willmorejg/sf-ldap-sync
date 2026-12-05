@@ -460,7 +460,8 @@ token service) and Camel REST (InsureDirectory, the sync trigger) are logged ali
 - **Client.** The first address of `X-Forwarded-For` (or of an RFC 7239 `Forwarded` header) when a proxy sent one,
   with the connection's address beside it (`via`), since anyone who reaches the app directly can forge those
   headers; otherwise the connection's address. Values that are not IP addresses are ignored.
-- **URL, body, message.** The path and query; text bodies (JSON, forms, text, XML, YAML) cut to
+- **URL, body, message.** The path and query; text bodies (JSON, forms, text, XML, YAML), as the token service or
+  the Camel route read them (the log never reads a body itself, so HTTP/2 clients work as before), cut to
   `HTTP_LOG_MAX_BODY_LENGTH` (4096) characters. Binary bodies (a PDF upload) and HTML pages are only described
   (`[binary application/pdf, 25 bytes]`). Error responses add the JSON `error_description` or `message`, or the
   status's reason.
@@ -497,7 +498,8 @@ token service) and Camel REST (InsureDirectory, the sync trigger) are logged ali
   the token service (claims per user type, all grants, client authentication, reset and change password); InsureDirectory
   (entry rules, query validation, audit log filters, sign-in helpers, the HTTP surface without a session); and the sync trigger (401 without
   a token, 403 without `run-sync`). The image build runs them too, since its context is the repository root.
-  The request log (2026-12-05, 13 tests): masked form, JSON and query secrets on both Quarkus REST and Camel REST,
+  The request log (2026-12-05, 14 tests): masked form, JSON and query secrets on both Quarkus REST and Camel REST,
+  over HTTP/1.1 and HTTP/2,
   the trace ID on the app's own lines and in `X-Trace-Id`, a caller's `traceparent` kept, forwarded addresses,
   binary bodies described, the Angular app and `/q` left out; `LOG_JSON=true` was checked on the built jar.
   `cd frontend && npx ng test` runs the filter and Java code builder tests. The container was run against the live stack: sign-in

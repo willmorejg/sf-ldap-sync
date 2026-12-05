@@ -8,7 +8,8 @@ import io.smallrye.common.vertx.ContextLocals;
 
 /**
  * One logged request, kept in the request's Vert.x context (as Quarkus keeps the MDC), so whichever part of the app
- * answers it (Quarkus REST, a Camel REST route) can hand over its response body, on whatever thread it runs.
+ * answers it (Quarkus REST, a Camel REST route) can hand over the request body it read and its response body, on
+ * whatever thread it runs.
  */
 public final class HttpExchange {
 
@@ -19,15 +20,22 @@ public final class HttpExchange {
     private final String method;
     private final String url;
     private final long startNanos;
+    private final String contentType;
+    private final String contentLength;
     private final AtomicBoolean requestLogged = new AtomicBoolean();
     private final AtomicReference<Object> responseBody = new AtomicReference<>();
 
-    HttpExchange(final String traceId, final ClientAddress address, final String method, final String url,
-                 final long startNanos) {
+    /** The request's Content-Type and Content-Length headers (either may be null). */
+    record Request(String method, String url, String contentType, String contentLength) {
+    }
+
+    HttpExchange(final String traceId, final ClientAddress address, final Request request, final long startNanos) {
         this.traceId = traceId;
         this.address = address;
-        this.method = method;
-        this.url = url;
+        this.method = request.method();
+        this.url = request.url();
+        this.contentType = request.contentType();
+        this.contentLength = request.contentLength();
         this.startNanos = startNanos;
     }
 
@@ -65,7 +73,15 @@ public final class HttpExchange {
         return startNanos;
     }
 
-    /** True the first time only: a rerouted request passes the log's routes again. */
+    String contentType() {
+        return contentType;
+    }
+
+    String contentLength() {
+        return contentLength;
+    }
+
+    /** True the first time only: the request line is written once, by whichever part of the app gets there first. */
     boolean markRequestLogged() {
         return requestLogged.compareAndSet(false, true);
     }

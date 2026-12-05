@@ -9,6 +9,12 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
@@ -25,6 +31,7 @@ import org.junit.jupiter.api.Test;
 
 import com.acmeinsurance.common.testsupport.LdapTestResource;
 
+import io.quarkus.test.common.http.TestHTTPResource;
 import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.response.Response;
 
@@ -37,6 +44,9 @@ class HttpLogTest {
     private static final String UID = "log.runner";
     /** The message alone, formatted as the console handler formats it. */
     private static final PatternFormatter MESSAGE = new PatternFormatter("%s");
+
+    @TestHTTPResource("/")
+    URI base;
 
     /** Every record logged while a test runs, from any logger. */
     private final List<ExtLogRecord> records = new CopyOnWriteArrayList<>();
@@ -135,6 +145,41 @@ class HttpLogTest {
                 && line(x).startsWith("password grant: " + UID)), "no MDC on the app's line");
     }
 
+    /**
+     * HTTP/2 (h2c), as Java's HttpClient speaks it to the token service (insure-ldap-sample does): the body must
+     * still reach Quarkus REST and Camel, and still be logged. Quarkus REST pauses every request it takes, which an
+     * HTTP/2 request refuses once its body has been read, so nothing may read the body ahead of it.
+     */
+    @Test
+    void http2RequestsAreAnsweredAndLogged() throws Exception {
+        final HttpClient client = HttpClient.newBuilder().version(HttpClient.Version.HTTP_2).build();
+        // The upgrade to h2c happens on a request without a body; the POSTs then go over HTTP/2.
+        final HttpResponse<String> first = client.send(HttpRequest.newBuilder(base.resolve(
+                "/.well-known/oauth-authorization-server")).build(), HttpResponse.BodyHandlers.ofString());
+        assertEquals(HttpClient.Version.HTTP_2, first.version());
+        final String basic = "Basic " + Base64.getEncoder()
+                .encodeToString(("demo-app:" + DEMO_APP_SECRET).getBytes(StandardCharsets.UTF_8));
+        final HttpResponse<String> token = client.send(HttpRequest.newBuilder(base.resolve("/oauth2/token"))
+                .header("Authorization", basic).header("Content-Type", "application/x-www-form-urlencoded")
+                .POST(HttpRequest.BodyPublishers.ofString("grant_type=password&username=" + UID + "&password="
+                        + PASSWORD)).build(), HttpResponse.BodyHandlers.ofString());
+        assertEquals(HttpClient.Version.HTTP_2, token.version());
+        assertEquals(200, token.statusCode(), token.body());
+        final List<ExtLogRecord> lines = http(token.headers().firstValue("X-Trace-Id").orElseThrow());
+        assertEquals("--> POST /oauth2/token client=127.0.0.1 body=grant_type=password&username=" + UID
+                + "&password=****", line(lines.get(0)));
+        assertTrue(line(lines.get(1)).contains("\"access_token\":\"****\""), line(lines.get(1)));
+
+        final HttpResponse<String> sync = client.send(HttpRequest.newBuilder(base.resolve("/sync/salesforce"))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString("{\"client_secret\":\"s\"}")).build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(401, sync.statusCode(), sync.body());
+        final List<ExtLogRecord> syncLines = http(sync.headers().firstValue("X-Trace-Id").orElseThrow());
+        assertEquals("--> POST /sync/salesforce client=127.0.0.1 body={\"client_secret\":\"****\"}",
+                line(syncLines.get(0)));
+    }
+
     @Test
     void anErrorCarriesItsMessage() throws InterruptedException {
         final Response r = passwordGrant("wrong-password");
@@ -185,7 +230,7 @@ class HttpLogTest {
 
     @Test
     void aBinaryBodyIsOnlyDescribed() throws InterruptedException {
-        final byte[] pdf = "%PDF-1.7 password=hunter2".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        final byte[] pdf = "%PDF-1.7 password=hunter2".getBytes(StandardCharsets.UTF_8);
         final Response r = given().contentType("application/pdf").body(pdf).post("/sync/salesforce");
         r.then().statusCode(401);
         final String request = line(http(r.header("X-Trace-Id")).get(0));

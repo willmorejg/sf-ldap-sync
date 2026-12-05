@@ -11,28 +11,49 @@ import org.apache.camel.support.RoutePolicySupport;
 
 import io.quarkus.arc.Unremovable;
 import io.vertx.core.buffer.Buffer;
+import jakarta.inject.Provider;
 import jakarta.inject.Singleton;
 
 /**
- * Hands the body of a Camel REST response (InsureDirectory's API, the sync trigger) to the request log. Camel
- * applies every RoutePolicyFactory bean to every route; the policy acts only when the route that finished is the
- * one the exchange came in by (the REST route, not the direct: route it forwarded to), and only for a logged
- * request. A route's policies finish before platform-http writes the response.
+ * The request log's view of Camel REST (InsureDirectory's API, the sync trigger). Camel applies every
+ * RoutePolicyFactory bean to every route; the policy acts only on the route the exchange came in by (the REST route,
+ * not the direct: route it forwarded to), and only for a logged request. When the exchange begins, platform-http
+ * has read the request body, which goes to the request line; when it is done (before platform-http writes the
+ * response), the response body is handed over.
  */
 // Unremovable: nothing injects it; Camel finds it in the registry when it starts.
 @Singleton
 @Unremovable
-public final class CamelResponseCapture implements RoutePolicyFactory {
+public final class CamelCapture implements RoutePolicyFactory {
 
-    private static final RoutePolicy POLICY = new Capture();
+    private final RoutePolicy policy;
+
+    /** A Provider: Camel builds its context at static init, before HttpLog's runtime config exists. */
+    public CamelCapture(final Provider<HttpLog> log) {
+        this.policy = new Capture(log);
+    }
 
     @Override
     public RoutePolicy createRoutePolicy(final CamelContext camelContext, final String routeId,
                                          final NamedNode route) {
-        return POLICY;
+        return policy;
     }
 
     private static final class Capture extends RoutePolicySupport {
+
+        private final Provider<HttpLog> log;
+
+        Capture(final Provider<HttpLog> log) {
+            this.log = log;
+        }
+
+        @Override
+        public void onExchangeBegin(final Route route, final Exchange exchange) {
+            if (route.getRouteId().equals(exchange.getFromRouteId())) {
+                HttpExchange.current().ifPresent(ex ->
+                        log.get().request(ex, Masking.isText(ex.contentType()) ? body(exchange) : null));
+            }
+        }
 
         @Override
         public void onExchangeDone(final Route route, final Exchange exchange) {
@@ -42,7 +63,7 @@ public final class CamelResponseCapture implements RoutePolicyFactory {
         }
     }
 
-    /** The body as a String or byte[]; a stream cache is read and reset, so it can still be sent. */
+    /** The body as a String or byte[]; a stream cache is read and reset, so it can still be used. */
     static Object body(final Exchange exchange) {
         final Object body = exchange.getMessage().getBody();
         if (body == null || body instanceof String || body instanceof byte[]) {

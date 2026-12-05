@@ -1,6 +1,5 @@
 package com.acmeinsurance.common.log;
 
-import static com.acmeinsurance.common.Constants.HEADER_CONTENT_TYPE;
 import static com.acmeinsurance.common.Constants.HEADER_FORWARDED;
 import static com.acmeinsurance.common.Constants.HEADER_FORWARDED_FOR;
 import static com.acmeinsurance.common.Constants.HEADER_TRACEPARENT;
@@ -13,7 +12,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
-import org.eclipse.microprofile.config.ConfigProvider;
 import org.jboss.logging.Logger;
 import org.jboss.logging.MDC;
 
@@ -22,13 +20,11 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import io.netty.handler.codec.http.HttpResponseStatus;
-import io.quarkus.runtime.configuration.MemorySize;
 import io.vertx.core.http.HttpHeaders;
 import io.vertx.core.http.HttpServerRequest;
 import io.vertx.core.net.SocketAddress;
 import io.vertx.ext.web.RoutingContext;
 import io.vertx.ext.web.Router;
-import io.vertx.ext.web.handler.BodyHandler;
 import jakarta.enterprise.event.Observes;
 import jakarta.inject.Singleton;
 
@@ -42,11 +38,14 @@ import jakarta.inject.Singleton;
  * The trace ID goes in the MDC (traceId, with clientIp) for every line logged while the request is answered, and in
  * the X-Trace-Id response header. It is the caller's when it sends a W3C traceparent header. Bodies are masked
  * ({@link Masking}) and cut to {@code http-log.max-body-length}; binary ones (PDF uploads, images) and HTML pages
- * are only described. The response body comes from {@link RestResponseCapture} (Quarkus REST) or
- * {@link CamelResponseCapture} (Camel REST); a response neither produced (a 404 from Vert.x) has none.
+ * are only described.
  * <p>
- * It runs at the Vert.x level, ahead of Quarkus REST and Camel, so both are logged the same way. Text bodies are
- * read here with a Vert.x BodyHandler; Quarkus REST and Camel's platform-http take the body that was read.
+ * A Vert.x route ahead of Quarkus REST and Camel starts the exchange (trace ID, client, MDC, X-Trace-Id), and the
+ * response's end handler writes the response line. The bodies come from the part of the app that answers, once it
+ * has read them: {@link RestCapture} (Quarkus REST) and {@link CamelCapture} (Camel REST) call
+ * {@link #request} and hand over the response body. Nothing here reads a request body: Quarkus REST pauses every
+ * request it takes, which an HTTP/2 request refuses once its body has been read. A request no part of the app
+ * took (a 404 from Vert.x) gets its request line, without a body, just before its response line.
  */
 @Singleton
 public final class HttpLog {
@@ -60,31 +59,24 @@ public final class HttpLog {
     private static final String MDC_STATUS = "httpStatus";
     private static final String MDC_DURATION = "durationMs";
     private static final int FIRST_ERROR_STATUS = 400;
-    private static final String MAX_BODY_SIZE = "quarkus.http.limits.max-body-size";
 
     private final HttpLogConfig cfg;
     private final ObjectMapper json;
     private final Masking masking;
-    private final BodyHandler bodies;
 
     public HttpLog(final HttpLogConfig cfg, final ObjectMapper json) {
         this.cfg = cfg;
         this.json = json;
         this.masking = new Masking(json, cfg.maskedKeys().orElse(List.of()));
-        // The same limit as Quarkus's own body handling. Text bodies only (see begin), so no uploads to store; form
-        // fields stay out of the query parameters.
-        final long limit = ConfigProvider.getConfig().getValue(MAX_BODY_SIZE, MemorySize.class).asLongValue();
-        this.bodies = BodyHandler.create(false).setBodyLimit(limit).setMergeFormAttributes(false);
     }
 
     void routes(@Observes final Router router) {
         if (cfg.enabled()) {
             router.route().order(ORDER).handler(this::begin);
-            router.route().order(ORDER + 1).handler(this::request);
         }
     }
 
-    /** Starts the exchange: trace ID, client address, MDC, response header; reads a text body. */
+    /** Starts the exchange: trace ID, client address, MDC, response header. */
     void begin(final RoutingContext rc) {
         if (HttpExchange.current().isPresent() || !logged(rc.normalizedPath())) {
             rc.next();
@@ -95,30 +87,33 @@ public final class HttpLog {
         final HttpExchange ex = new HttpExchange(TraceIds.from(req.getHeader(HEADER_TRACEPARENT)),
                 ClientAddress.of(req.getHeader(HEADER_FORWARDED_FOR), req.getHeader(HEADER_FORWARDED),
                         remote == null ? null : remote.hostAddress()),
-                req.method().name(), sanitize(masking.url(req.uri())), System.nanoTime());
+                new HttpExchange.Request(req.method().name(), sanitize(masking.url(req.uri())),
+                        req.getHeader(HttpHeaders.CONTENT_TYPE), req.getHeader(HttpHeaders.CONTENT_LENGTH)),
+                System.nanoTime());
         ex.bind();
         MDC.put(MDC_TRACE_ID, ex.traceId());
         MDC.put(MDC_CLIENT_IP, ex.address().client());
         rc.response().putHeader(HEADER_TRACE_ID, ex.traceId());
-        rc.addEndHandler(ar -> response(rc, ex, ar.succeeded()));
-        if (Masking.isText(req.getHeader(HEADER_CONTENT_TYPE))) {
-            bodies.handle(rc); // calls rc.next() once the body is in
-        } else {
-            rc.next();
-        }
-    }
-
-    /** The request line, once a text body has been read. */
-    void request(final RoutingContext rc) {
-        HttpExchange.current().filter(HttpExchange::markRequestLogged).ifPresent(ex -> {
-            final String body = requestBody(rc);
-            LOG.infof("--> %s %s client=%s%s", ex.method(), ex.url(), client(ex.address()),
-                    body == null ? "" : " body=" + body);
-        });
+        // An HTTP/2 client may reset its stream once it has the whole response, which fails the end handler: the
+        // response still counts as sent when it ended.
+        rc.addEndHandler(ar -> response(rc, ex, ar.succeeded() || rc.response().ended()));
         rc.next();
     }
 
+    /**
+     * The request line, written once: by the part of the app that answers, with the body it read (a String or
+     * byte[]; null when it read none), or before the response line, without one.
+     */
+    public void request(final HttpExchange ex, final Object body) {
+        if (ex.markRequestLogged()) {
+            final String text = requestBody(ex, body);
+            LOG.infof("--> %s %s client=%s%s", ex.method(), ex.url(), client(ex.address()),
+                    text == null ? "" : " body=" + text);
+        }
+    }
+
     private void response(final RoutingContext rc, final HttpExchange ex, final boolean sent) {
+        request(ex, null);
         final int status = rc.response().getStatusCode();
         final long ms = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - ex.startNanos());
         final String contentType = rc.response().headers().get(HttpHeaders.CONTENT_TYPE);
@@ -166,18 +161,24 @@ public final class HttpLog {
         return a.forwarded() ? a.client() + " (via " + a.peer() + ")" : a.client();
     }
 
-    private String requestBody(final RoutingContext rc) {
-        final String contentType = rc.request().getHeader(HEADER_CONTENT_TYPE);
-        if (Masking.isText(contentType)) {
-            final String text = rc.body().asString(StandardCharsets.UTF_8.name());
-            return text == null || text.isEmpty() ? null : cut(sanitize(masking.body(contentType, text)));
+    /** A text body as masked text; otherwise what the headers say about it, or null when there is none. */
+    private String requestBody(final HttpExchange ex, final Object body) {
+        final String contentType = ex.contentType();
+        final String length = ex.contentLength();
+        if (Masking.isText(contentType) && body != null) {
+            final String text = text(body);
+            return text.isEmpty() ? null : cut(sanitize(masking.body(contentType, text)));
         }
-        final String length = rc.request().getHeader(HttpHeaders.CONTENT_LENGTH);
-        if (contentType == null && length == null) {
+        if (contentType == null && length == null || "0".equals(length)) {
             return null;
         }
-        return "[binary " + sanitize(Masking.mediaType(contentType)) + ", "
+        final String type = sanitize(Masking.mediaType(contentType));
+        return "[" + (Masking.isText(contentType) ? type + " not read" : "binary " + type) + ", "
                 + (length == null ? "length not given" : sanitize(length) + " bytes") + "]";
+    }
+
+    private static String text(final Object body) {
+        return body instanceof final byte[] b ? new String(b, StandardCharsets.UTF_8) : body.toString();
     }
 
     /** The response body as masked text, or null when there is none or it is not text. */
@@ -185,7 +186,7 @@ public final class HttpLog {
         if (body == null || !Masking.isText(contentType) || Masking.isHtml(contentType)) {
             return null;
         }
-        final String text = body instanceof final byte[] b ? new String(b, StandardCharsets.UTF_8) : body.toString();
+        final String text = text(body);
         return text.isEmpty() ? null : sanitize(masking.body(contentType, text));
     }
 
