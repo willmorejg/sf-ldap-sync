@@ -65,6 +65,9 @@ services:
       SF_CLIENT_ID: ${SF_CLIENT_ID:-}
       SF_CLIENT_SECRET: ${SF_CLIENT_SECRET:-}
       DRY_RUN: ${DRY_RUN:-true}
+      # Logging: LOG_JSON=true for JSON lines; HTTP_LOG_ENABLED=false stops the request and response lines.
+      LOG_JSON: ${LOG_JSON:-false}
+      HTTP_LOG_ENABLED: ${HTTP_LOG_ENABLED:-true}
     ports:
       - "127.0.0.1:8080:8080"
     volumes:

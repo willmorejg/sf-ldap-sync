@@ -232,6 +232,13 @@ public enum Constants {
     public static final String HEADER_REFERRER_POLICY = "Referrer-Policy";
     /** Sent by the Angular app on every request; required on changes (CSRF). */
     public static final String HEADER_REQUESTED_WITH = "X-Requested-With";
+    /** The trace ID of a request, on every response (common/log/HttpLog). */
+    public static final String HEADER_TRACE_ID = "X-Trace-Id";
+    /** W3C Trace Context: a caller's trace ID is kept when it sends one. */
+    public static final String HEADER_TRACEPARENT = "traceparent";
+    public static final String HEADER_FORWARDED_FOR = "X-Forwarded-For";
+    /** RFC 7239. */
+    public static final String HEADER_FORWARDED = "Forwarded";
 
     public static final String MEDIA_TYPE_JSON = "application/json";
     public static final String MEDIA_TYPE_JWK_SET = "application/jwk-set+json";
