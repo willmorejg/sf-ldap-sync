@@ -230,15 +230,6 @@ public class CsvIntakeService {
         return dns;
     }
 
-    private Map<String, String> loadAccountIndex(final LdapDirectory dir) throws LDAPException {
-        final Map<String, String> m = new HashMap<>();
-        for (final SearchResultEntry e : dir.searchAll(cfg.ldap().accountsDn(), SearchScope.SUB,
-                Filter.createPresenceFilter(ACME_SALESFORCE_ID), ACME_SALESFORCE_ID)) {
-            m.put(e.getAttributeValue(ACME_SALESFORCE_ID), e.getDN());
-        }
-        return m;
-    }
-
     /** Salesforce ID to DN of the synced accounts, read once: the first time a row names an account by its ID. */
     private final class AccountIndex {
 
@@ -252,9 +243,18 @@ public class CsvIntakeService {
         /** The index, or null while no row has named an account by Salesforce ID. */
         Map<String, String> forRefs(final Set<String> refs) throws LDAPException {
             if (bySfId == null && refs.stream().anyMatch(s -> s.startsWith(REF_SALESFORCE_PREFIX))) {
-                bySfId = loadAccountIndex(dir);
+                bySfId = load();
             }
             return bySfId;
+        }
+
+        private Map<String, String> load() throws LDAPException {
+            final Map<String, String> m = new HashMap<>();
+            for (final SearchResultEntry e : dir.searchAll(cfg.ldap().accountsDn(), SearchScope.SUB,
+                    Filter.createPresenceFilter(ACME_SALESFORCE_ID), ACME_SALESFORCE_ID)) {
+                m.put(e.getAttributeValue(ACME_SALESFORCE_ID), e.getDN());
+            }
+            return m;
         }
     }
 }
