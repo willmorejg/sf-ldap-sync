@@ -12,6 +12,7 @@
     "e2e:report": "playwright show-report"
   },
   "private": true,
+  "license": "Apache-2.0",
   "packageManager": "npm@11.12.1",
   "dependencies": {
     "@angular/common": "^22.3.0",
