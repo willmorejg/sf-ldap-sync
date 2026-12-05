@@ -494,3 +494,8 @@ sf-ldap-sync_directory_1`. The `auth-keys` and `directory-data` volumes carry ov
 - Replace the CSV feeds with real sources: Entra ID / Microsoft Graph for staff, and the policy system for members (`camel-jt400` or `camel-sql` against IBM i).
 - Replace the placeholder OID arc `1.3.6.1.4.1.99999` with Acme Insurance's IANA Private Enterprise Number.
 - Turn on TLS (`ldaps://` is supported by the sync; the server side needs certificates).
+
+## License
+
+Licensed under the [Apache License, Version 2.0](LICENSE). The openldap image installs phpLDAPadmin from Ubuntu's
+packages at build time; it is GPL-licensed and is not part of this repository's source.
