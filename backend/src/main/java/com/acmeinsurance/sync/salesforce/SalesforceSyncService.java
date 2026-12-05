@@ -1,5 +1,21 @@
 package com.acmeinsurance.sync.salesforce;
 
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.locks.ReentrantLock;
+
+import org.jboss.logging.Logger;
+
 import static com.acmeinsurance.common.Constants.ACME_DEACTIVATED;
 import static com.acmeinsurance.common.Constants.ACME_SALESFORCE_ID;
 import static com.acmeinsurance.common.Constants.ACME_SOURCE;
@@ -16,6 +32,16 @@ import static com.acmeinsurance.common.Constants.OC_ACME_USER;
 import static com.acmeinsurance.common.Constants.OC_INET_ORG_PERSON;
 import static com.acmeinsurance.common.Constants.SOURCE_SALESFORCE;
 import static com.acmeinsurance.common.Constants.USER_TYPE_AGENT;
+import com.acmeinsurance.common.ldap.DnUtil;
+import com.acmeinsurance.sync.SyncConfig;
+import com.acmeinsurance.sync.core.AccountLevel;
+import com.acmeinsurance.sync.core.AccountMapper;
+import com.acmeinsurance.sync.core.AccountNode;
+import com.acmeinsurance.sync.core.AccountTreePlanner;
+import com.acmeinsurance.sync.core.AgentMapper;
+import com.acmeinsurance.sync.core.PersonSpec;
+import com.acmeinsurance.sync.core.SafetyGuard;
+import com.acmeinsurance.sync.core.SyncReport;
 import static com.acmeinsurance.sync.core.SyncReport.COUNT_ADOPTED;
 import static com.acmeinsurance.sync.core.SyncReport.COUNT_CREATED;
 import static com.acmeinsurance.sync.core.SyncReport.COUNT_DELETED;
@@ -28,32 +54,6 @@ import static com.acmeinsurance.sync.core.SyncReport.COUNT_UPDATED;
 import static com.acmeinsurance.sync.core.SyncReport.SCOPE_ACCOUNTS;
 import static com.acmeinsurance.sync.core.SyncReport.SCOPE_AGENTS;
 import static com.acmeinsurance.sync.core.SyncReport.key;
-
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-import java.util.Set;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicReference;
-import java.util.concurrent.locks.ReentrantLock;
-
-import org.jboss.logging.Logger;
-
-import com.acmeinsurance.common.ldap.DnUtil;
-import com.acmeinsurance.sync.SyncConfig;
-import com.acmeinsurance.sync.core.AccountLevel;
-import com.acmeinsurance.sync.core.AccountMapper;
-import com.acmeinsurance.sync.core.AccountNode;
-import com.acmeinsurance.sync.core.AccountTreePlanner;
-import com.acmeinsurance.sync.core.AgentMapper;
-import com.acmeinsurance.sync.core.PersonSpec;
-import com.acmeinsurance.sync.core.SafetyGuard;
-import com.acmeinsurance.sync.core.SyncReport;
 import com.acmeinsurance.sync.ldap.LdapDirectory;
 import com.acmeinsurance.sync.ldap.PersonWriter;
 import com.unboundid.ldap.sdk.DN;
@@ -121,7 +121,7 @@ public class SalesforceSyncService {
             if (cfg.agents().enabled()) {
                 syncAgents(dir, r);
             }
-        } catch (final Exception e) {
+        } catch (final LDAPException | IOException e) {
             LOG.error("Salesforce sync failed", e);
             r.error("sync aborted: " + e);
         } finally {
@@ -150,7 +150,7 @@ public class SalesforceSyncService {
 
     // ---- agencies, agreements, books ---------------------------------------
 
-    void syncAccounts(final LdapDirectory dir, final SyncReport r) throws Exception {
+    void syncAccounts(final LdapDirectory dir, final SyncReport r) throws LDAPException, IOException {
         final SyncConfig.Accounts a = cfg.accounts();
         final String base = cfg.ldap().agenciesDn();
 
@@ -409,7 +409,7 @@ public class SalesforceSyncService {
 
     // ---- brokers and agents ------------------------------------------------
 
-    void syncAgents(final LdapDirectory dir, final SyncReport r) throws Exception {
+    void syncAgents(final LdapDirectory dir, final SyncReport r) throws LDAPException, IOException {
         final SyncConfig.Agents ag = cfg.agents();
         final String agencies = cfg.ldap().agenciesDn();
 
