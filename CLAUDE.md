@@ -22,7 +22,7 @@ All Quarkus code is one app, `backend/` (since 2026-11-21; it replaced the `sync
   CSRs and developers: Camel REST DSL API (`/api`, `/auth`), SQLite, and the Angular 22 app from `frontend/`, which
   `processResources` copies into `META-INF/resources`.
 - `com.acmeinsurance.common`: what they share: `Constants`, `ldap/` (`LdapConfig`, `LdapConnections`, `DnUtil`),
-  `web/` (`ApiException`, `ApiErrors`, `WebFilters`).
+  `web/` (`ApiException`, `ApiErrors`, `WebFilters`), `log/` (the request and response log).
 
 The schema follows the earlier design: `acmeUser`, `acmeAccountAccess` (holding
 `acmeAccountDN` grants), `acmeMemberAccess` (holding `acmePolicyNumber`), and the
@@ -38,7 +38,7 @@ The schema follows the earlier design: `acmeUser`, `acmeAccountAccess` (holding
 | Part | State |
 |---|---|
 | `openldap/` (config LDIFs, entrypoint, Containerfile) | Loaded and exercised against a real slapd 2.6.10; `openldap/smoke-test.sh` passes 39/39 (2026-11-21, on the migrated compose volumes; 32/32 on a fresh load before the svc-directory checks) |
-| `backend/` | Built 2026-11-21 from the three apps. Java 25 / Quarkus 3.40.1 LTS (Camel 4.22). 112 tests pass against one in-memory directory (`common/testsupport/TestDirectory`, ppolicy simulated by an interceptor): sync core + integration (49), token service (17), InsureDirectory (34), sync trigger (4). The image build runs them (context: repo root). Run against the live stack: InsureDirectory sign-in, CRUD, ownership and CSRF refusals, query builder, audit; sync trigger 401/403/503; checked with a script and headless Chrome. Starts without Salesforce credentials and without OpenLDAP (pools open on first use) |
+| `backend/` | Built 2026-11-21 from the three apps. Java 25 / Quarkus 3.40.1 LTS (Camel 4.22). 126 tests pass against one in-memory directory (`common/testsupport/TestDirectory`, ppolicy simulated by an interceptor): sync core + integration (49), token service (17), InsureDirectory (34), sync trigger (4), request log (14). The image build runs them (context: repo root). Run against the live stack: InsureDirectory sign-in, CRUD, ownership and CSRF refusals, query builder, audit; sync trigger 401/403/503; checked with a script and headless Chrome. Starts without Salesforce credentials and without OpenLDAP (pools open on first use) |
 | sync | `core/` compiles with `-Xlint:all`. With `SF_ENABLED=false` only CSV intake runs. Salesforce not yet exercised |
 | token service | Run end to end against real slapd 2.6.10 on 2026-11-19: reset forces a password change on the login page, claims correct, lockout blocks sign-in and refresh. OpenAPI at `/q/openapi` from annotations |
 | phpLDAPadmin (in the openldap image) | 1.2.6.7 from Ubuntu, on nginx + php8.3-fpm, port 8090 on the host. Checked 2026-11-20: admin login, entry/feature/client views, schema list, tree |
@@ -190,6 +190,22 @@ The schema follows the earlier design: `acmeUser`, `acmeAccountAccess` (holding
   `addressLine1 addressLine2 city state zip` or the attribute names, one value each. The token service adds OIDC
   `phone_number` and `address` claims for `auth.claims.contact-for` (default member,other). Servers built before
   2026-12-04 take `openldap/migrations/2026-12-04-add-mailing-address.sh` (idempotent; applied to the compose volumes).
+- Request log (2026-12-05, `common/log`; README "Logging"): `HttpLog` registers a Vert.x route ahead of everything
+  (order -2000) for `http-log.paths`. It sets the trace ID (kept from a valid `traceparent`, else random) in the MDC
+  and in `X-Trace-Id`, and keeps an `HttpExchange` in the request's Vert.x context (as Quarkus keeps the MDC); the
+  response's end handler writes the response line. **Nothing may read a request body ahead of Quarkus REST**: it
+  calls `pause()` on every request, which an HTTP/2 request refuses once its body is read (500 "Request has already
+  been read"; Java's HttpClient speaks h2c, so insure-ldap-sample hit it). So the frameworks hand bodies over after
+  reading them: `RestCapture` (`@ServerRequestFilter` + `@WithFormRead`, form fields from the real
+  `ResteasyReactiveContainerRequestContext`; a `ContainerRequestContext` parameter gets a wrapper that hides them;
+  a `@ServerResponseFilter` for the entity) and `CamelCapture` (a RoutePolicyFactory, `@Unremovable`;
+  onExchangeBegin/onExchangeDone on the exchange's from-route only, before platform-http writes). Both take
+  `Provider<HttpLog>`: Quarkus REST and Camel build them at static init, before runtime config. A request neither
+  framework took gets its request line, without a body, from the end handler. `HttpLogTest` covers HTTP/2. Headers
+  are never logged; masking happens before a body is cut to length; control characters are escaped. `LOG_JSON` switches `quarkus.log.console.json.enabled` (extension `quarkus-logging-json`)
+  for every profile. insure-ldap-sample has a copy (`sample/log`) and sends its trace ID on as `traceparent`; keep
+  the masking rules in step. Run against the live compose stack on 2026-12-05 (JSON format, sign-in through the
+  sample with one trace ID in both apps' logs).
 - Recreating only openldap under podman-compose fails while backend depends on it: remove
   backend, then openldap (`podman rm -f`), then `podman-compose up -d`. Volumes are kept.
 

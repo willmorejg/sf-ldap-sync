@@ -58,6 +58,8 @@ dependencies {
     implementation 'io.quarkus:quarkus-smallrye-openapi'
     // Route filters: security headers, and the Angular app for its deep links.
     implementation 'io.quarkus:quarkus-reactive-routes'
+    // Log format switch: LOG_JSON=true writes every log line as JSON (common/log, application.properties).
+    implementation 'io.quarkus:quarkus-logging-json'
 
     implementation "com.unboundid:unboundid-ldapsdk:${unboundidVersion}"
     implementation 'org.bitbucket.b_c:jose4j'

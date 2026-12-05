@@ -440,6 +440,42 @@ then takes `openldap/migrations/2026-11-21-consolidate-backend.sh` (run inside t
 Remove the old containers before `podman-compose up -d`: `podman rm -f sf-ldap-sync_sync_1 sf-ldap-sync_auth_1
 sf-ldap-sync_directory_1`. The `auth-keys` and `directory-data` volumes carry over.
 
+## Logging
+
+Every request to the API paths (`/api`, `/auth`, `/oauth2`, `/.well-known`, `/sync`; not the Angular app's files
+or `/q`) is logged at INFO as two lines, the request and its response, that share a **trace ID**. Quarkus REST (the
+token service) and Camel REST (InsureDirectory, the sync trigger) are logged alike:
+
+```
+... INFO  [com.acm.com.log.HttpLog] (vert.x-eventloop-thread-1) [8b9e9571...] --> POST /oauth2/token client=203.0.113.7 (via 10.0.0.2) body=grant_type=password&username=log.runner&password=****
+... INFO  [com.acm.aut.tok.TokenGrants] (executor-thread-1) [8b9e9571...] password grant: log.runner for client demo-app
+... INFO  [com.acm.com.log.HttpLog] (executor-thread-1) [8b9e9571...] <-- 200 POST /oauth2/token 137 ms body={"access_token":"****","token_type":"Bearer","expires_in":900,"refresh_token":"****","refresh_expires_in":28800}
+... INFO  [com.acm.com.log.HttpLog] (vert.x-eventloop-thread-1) [2abe1fb1...] <-- 401 POST /sync/salesforce 4 ms body={"error":"invalid_token","message":"an access token is required"} message=an access token is required
+```
+
+- **Trace ID.** 32 hex digits, new for each request unless the caller sends a valid W3C `traceparent` header
+  (insure-ldap-sample sends its own request's ID that way). It is in the MDC for every line logged while the
+  request is answered, the app's own lines included (the `[...]` in the text format), and in the `X-Trace-Id`
+  response header.
+- **Client.** The first address of `X-Forwarded-For` (or of an RFC 7239 `Forwarded` header) when a proxy sent one,
+  with the connection's address beside it (`via`), since anyone who reaches the app directly can forge those
+  headers; otherwise the connection's address. Values that are not IP addresses are ignored.
+- **URL, body, message.** The path and query; text bodies (JSON, forms, text, XML, YAML), as the token service or
+  the Camel route read them (the log never reads a body itself, so HTTP/2 clients work as before), cut to
+  `HTTP_LOG_MAX_BODY_LENGTH` (4096) characters. Binary bodies (a PDF upload) and HTML pages are only described
+  (`[binary application/pdf, 25 bytes]`). Error responses add the JSON `error_description` or `message`, or the
+  status's reason.
+- **Masking.** JSON fields, form fields and query parameters whose names contain password, secret, apikey,
+  credential, privatekey or cookie, or end in token(s) (`access_token`, `refreshToken`, but not `token_type`), so
+  `userPassword`, `temporaryPassword`, `client_secret`, `new_password` and the tokens; OAuth's `code` and
+  `code_verifier`; JWTs anywhere; the credentials after `Bearer` or `Basic`. Booleans and numbers are kept
+  (`passwordReset: true`). `http-log.masked-keys` adds names. Headers (cookies, Authorization) are never logged.
+- **Format.** Text by default (Quarkus's format plus `[traceId]`); `LOG_JSON=true` switches every line, the app's,
+  Camel's and Quarkus's own, to JSON with `traceId` and `clientIp` under `mdc` (and `httpStatus`, `durationMs` on
+  response lines). It applies however the app is run: container, `java -jar`, `quarkusDev` or tests.
+- `HTTP_LOG_ENABLED=false` stops the request and response lines; `http-log.paths` and `http-log.exclude-paths`
+  choose the paths.
+
 ## What has been tested
 
 - **OpenLDAP config:** loaded into a real OpenLDAP 2.6.10.
@@ -462,6 +498,10 @@ sf-ldap-sync_directory_1`. The `auth-keys` and `directory-data` volumes carry ov
   the token service (claims per user type, all grants, client authentication, reset and change password); InsureDirectory
   (entry rules, query validation, audit log filters, sign-in helpers, the HTTP surface without a session); and the sync trigger (401 without
   a token, 403 without `run-sync`). The image build runs them too, since its context is the repository root.
+  The request log (2026-12-05, 14 tests): masked form, JSON and query secrets on both Quarkus REST and Camel REST,
+  over HTTP/1.1 and HTTP/2,
+  the trace ID on the app's own lines and in `X-Trace-Id`, a caller's `traceparent` kept, forwarded addresses,
+  binary bodies described, the Angular app and `/q` left out; `LOG_JSON=true` was checked on the built jar.
   `cd frontend && npx ng test` runs the filter and Java code builder tests. The container was run against the live stack: sign-in
   through `/oauth2/authorize`, CRUD, the ownership and CSRF refusals, the query builder, the audit log, and the sync
   trigger with and without the permission, checked with a script and in headless Chrome.
