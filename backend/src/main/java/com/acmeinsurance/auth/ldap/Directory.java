@@ -1,5 +1,21 @@
 package com.acmeinsurance.auth.ldap;
 
+import java.security.GeneralSecurityException;
+import java.text.ParseException;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.stream.Stream;
+
+import org.jboss.logging.Logger;
+
 import static com.acmeinsurance.common.Constants.ACME_ACCOUNT_DN;
 import static com.acmeinsurance.common.Constants.ACME_ADDRESS_LINE2;
 import static com.acmeinsurance.common.Constants.ACME_DEACTIVATED;
@@ -48,23 +64,6 @@ import static com.acmeinsurance.common.Constants.STREET;
 import static com.acmeinsurance.common.Constants.TELEPHONE_NUMBER;
 import static com.acmeinsurance.common.Constants.UID;
 import static com.acmeinsurance.common.Constants.USER_PASSWORD;
-
-import java.security.GeneralSecurityException;
-import java.text.ParseException;
-import java.time.Instant;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-import java.util.Set;
-import java.util.stream.Stream;
-import java.util.TreeMap;
-import java.util.TreeSet;
-
-import org.jboss.logging.Logger;
-
 import com.acmeinsurance.common.ldap.LdapConfig;
 import com.acmeinsurance.common.ldap.LdapConnections;
 import com.unboundid.ldap.sdk.Control;

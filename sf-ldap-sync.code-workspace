@@ -2,6 +2,9 @@
 	"folders": [
 		{
 			"path": "."
+		},
+		{
+			"path": "../insure-ldap-sample"
 		}
 	],
 	"settings": {
