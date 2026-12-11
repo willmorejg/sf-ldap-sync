@@ -15,6 +15,11 @@ public record TestConfig(String dbPath, boolean salesforceManagesUnderwritingCom
     }
 
     @Override
+    public Backend backend() {
+        return Backend.LDAP;
+    }
+
+    @Override
     public Auth auth() {
         return new Auth() {
             @Override

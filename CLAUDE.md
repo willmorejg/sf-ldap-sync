@@ -38,7 +38,7 @@ The schema follows the earlier design: `acmeUser`, `acmeAccountAccess` (holding
 | Part | State |
 |---|---|
 | `openldap/` (config LDIFs, entrypoint, Containerfile) | Loaded and exercised against a real slapd 2.6.10; `openldap/smoke-test.sh` passes 39/39 (2026-11-21, on the migrated compose volumes; 32/32 on a fresh load before the svc-directory checks) |
-| `backend/` | Built 2026-11-21 from the three apps. Java 25 / Quarkus 3.40.1 LTS (Camel 4.22). 126 tests pass against one in-memory directory (`common/testsupport/TestDirectory`, ppolicy simulated by an interceptor): sync core + integration (49), token service (17), InsureDirectory (34), sync trigger (4), request log (14). The image build runs them (context: repo root). Run against the live stack: InsureDirectory sign-in, CRUD, ownership and CSRF refusals, query builder, audit; sync trigger 401/403/503; checked with a script and headless Chrome. Starts without Salesforce credentials and without OpenLDAP (pools open on first use) |
+| `backend/` | Built 2026-11-21 from the three apps. Java 25 / Quarkus 3.40.1 LTS (Camel 4.22). 134 tests pass against one in-memory directory (`common/testsupport/TestDirectory`, ppolicy simulated by an interceptor): sync core + integration (49), token service (17), InsureDirectory (42, 8 of them on a fake Microsoft Graph), sync trigger (4), request log (14). The image build runs them (context: repo root). Run against the live stack: InsureDirectory sign-in, CRUD, ownership and CSRF refusals, query builder, audit; sync trigger 401/403/503; checked with a script and headless Chrome. Starts without Salesforce credentials and without OpenLDAP (pools open on first use) |
 | sync | `core/` compiles with `-Xlint:all`. With `SF_ENABLED=false` only CSV intake runs. Salesforce not yet exercised |
 | token service | Run end to end against real slapd 2.6.10 on 2026-11-19: reset forces a password change on the login page, claims correct, lockout blocks sign-in and refresh. OpenAPI at `/q/openapi` from annotations |
 | phpLDAPadmin (in the openldap image) | 1.2.6.7 from Ubuntu, on nginx + php8.3-fpm, port 8090 on the host. Checked 2026-11-20: admin login, entry/feature/client views, schema list, tree |
@@ -206,6 +206,17 @@ The schema follows the earlier design: `acmeUser`, `acmeAccountAccess` (holding
   for every profile. insure-ldap-sample has a copy (`sample/log`) and sends its trace ID on as `traceparent`; keep
   the masking rules in step. Run against the live compose stack on 2026-12-05 (JSON format, sign-in through the
   sample with one trace ID in both apps' logs).
+- Microsoft Entra ID (2026-12-11, branch `feat/use-entra`; `docs/entra.md`): `DIRECTORY=ldap|entra`
+  (`directory.backend`) picks InsureDirectory's store. `EntryService` (bean `entries`) only binds the request and
+  delegates to `LdapEntryStore` (the former EntryService) or `EntraEntryStore`; rules both follow are in `EntryRules`.
+  Both answer in LDAP attribute names, so the UI is unchanged. Entra mapping: people are users (standard properties +
+  directory extensions `extension_<api app ID>_<name>`), accounts and underwriting companies are security groups
+  (`acmeAccountLevel` = kind ID, nested parent > child), features are acme-insurance-api's app roles
+  (`feature.permission`; ids `feature:<name>` and role GUIDs), grants are memberships and app role assignments.
+  `common/graph/GraphClient` is the Graph client (no SDK); `FakeGraph` (testsupport) stands in for Graph in tests.
+  `entra/tenant.json` + `entra/setup.sh` (Azure CLI in a container, `setup_tenant.py`, stdlib only) prepare the
+  tenant; app role IDs in tenant.json must never change. Still on LDAP: sign-in (token service), the sync, CSV
+  intake, the query builder.
 - Recreating only openldap under podman-compose fails while backend depends on it: remove
   backend, then openldap (`podman rm -f`), then `podman-compose up -d`. Volumes are kept.
 

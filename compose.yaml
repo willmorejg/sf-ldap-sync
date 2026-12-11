@@ -68,6 +68,14 @@ services:
       # Logging: LOG_JSON=true for JSON lines; HTTP_LOG_ENABLED=false stops the request and response lines.
       LOG_JSON: ${LOG_JSON:-false}
       HTTP_LOG_ENABLED: ${HTTP_LOG_ENABLED:-true}
+      # Directory: ldap (OpenLDAP, above) or entra (Microsoft Entra ID; entra/setup.sh fills the ENTRA_* values).
+      DIRECTORY: ${DIRECTORY:-ldap}
+      ENTRA_TENANT_ID: ${ENTRA_TENANT_ID:-}
+      ENTRA_DOMAIN: ${ENTRA_DOMAIN:-}
+      ENTRA_CLIENT_ID: ${ENTRA_CLIENT_ID:-}
+      ENTRA_CLIENT_SECRET: ${ENTRA_CLIENT_SECRET:-}
+      ENTRA_API_APP_ID: ${ENTRA_API_APP_ID:-}
+      ENTRA_EMAIL_SIGN_IN: ${ENTRA_EMAIL_SIGN_IN:-true}
     ports:
       - "127.0.0.1:8080:8080"
     volumes:

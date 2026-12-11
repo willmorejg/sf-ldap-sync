@@ -148,6 +148,7 @@ public enum Constants {
     /** The only PKCE code_challenge_method accepted. */
     public static final String PKCE_METHOD_S256 = "S256";
     public static final String TOKEN_TYPE_BEARER = "Bearer";
+    public static final String GRANT_TYPE_CLIENT_CREDENTIALS = "client_credentials";
 
     // ---- OAuth 2.0: parameters (requests, redirects and token responses) ---
 
@@ -161,6 +162,7 @@ public enum Constants {
     public static final String PARAM_CODE_CHALLENGE_METHOD = "code_challenge_method";
     public static final String PARAM_CODE_VERIFIER = "code_verifier";
     public static final String PARAM_GRANT_TYPE = "grant_type";
+    public static final String PARAM_SCOPE = "scope";
     public static final String PARAM_USERNAME = "username";
     public static final String PARAM_PASSWORD = "password";
     public static final String PARAM_REFRESH_TOKEN = "refresh_token";
@@ -241,6 +243,9 @@ public enum Constants {
     public static final String HEADER_FORWARDED = "Forwarded";
 
     public static final String MEDIA_TYPE_JSON = "application/json";
+    public static final String MEDIA_TYPE_FORM = "application/x-www-form-urlencoded";
+    /** RFC 9110: seconds to wait before retrying (Microsoft Graph sends it with 429 and 503). */
+    public static final String HEADER_RETRY_AFTER = "Retry-After";
     public static final String MEDIA_TYPE_JWK_SET = "application/jwk-set+json";
     public static final String PRAGMA_NO_CACHE = "no-cache";
     public static final String CACHE_NO_STORE = "no-store";
@@ -384,6 +389,27 @@ public enum Constants {
     /** Account reference prefixes in the accounts column: sf:&lt;Salesforce ID&gt;, client:&lt;client ID&gt;. */
     public static final String REF_SALESFORCE_PREFIX = "sf:";
     public static final String REF_CLIENT_PREFIX = "client:";
+
+    // ---- Microsoft Entra ID through Microsoft Graph (DIRECTORY=entra; docs/entra.md) ----
+
+    /** JSON fields of Graph's responses and requests that more than one class reads or writes. */
+    public static final String GRAPH_ID = "id";
+    public static final String GRAPH_VALUE = "value";
+    public static final String GRAPH_NEXT_LINK = "@odata.nextLink";
+    /** A reference in a request body: {"@odata.id": "https://graph.microsoft.com/v1.0/directoryObjects/{id}"}. */
+    public static final String GRAPH_ODATA_ID = "@odata.id";
+    public static final String GRAPH_ERROR_CODE = "code";
+    public static final String GRAPH_APP_ROLES = "appRoles";
+    public static final String GRAPH_APP_ROLE_ID = "appRoleId";
+    public static final String GRAPH_PRINCIPAL_ID = "principalId";
+    public static final String GRAPH_RESOURCE_ID = "resourceId";
+    public static final String GRAPH_ACCOUNT_ENABLED = "accountEnabled";
+    /**
+     * Directory extensions are named extension_{api app ID without hyphens}_{name}; most names are the LDAP
+     * attribute they stand for (uid, acmeUserType, ...). This one has no LDAP attribute: a group's kind of account.
+     */
+    public static final String EXT_ACCOUNT_LEVEL = "acmeAccountLevel";
+    public static final String GRAPH_EXTENSION_PREFIX = "extension_";
 
     // ---- Crypto ----------------------------------------------------------------
 

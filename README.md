@@ -529,6 +529,14 @@ token service) and Camel REST (InsureDirectory, the sync trigger) are logged ali
   - `queryMore` paging takes the `nextRecordsUrl` from the message body.
   - The CDC endpoint syntax `salesforce:subscribe:data/ChangeEvents` is right for the Camel version in use.
 
+## Microsoft Entra ID (in progress)
+
+`DIRECTORY=entra` points InsureDirectory at a Microsoft Entra ID tenant through Microsoft Graph instead of
+OpenLDAP (`DIRECTORY=ldap`, the default). `entra/setup.sh <tenant>` prepares the tenant from `entra/tenant.json` and
+writes the `ENTRA_*` values to `.env`. People become users, accounts become nested security groups, features become
+app roles; InsureDirectory's screens do not change. Sign-in, the sync and the query builder still use OpenLDAP for
+now. Details, setup steps and status: [docs/entra.md](docs/entra.md).
+
 ## Next steps
 
 - Replace the CSV feeds with real sources: Entra ID / Microsoft Graph for staff, and the policy system for members (`camel-jt400` or `camel-sql` against IBM i).

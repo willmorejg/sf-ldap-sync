@@ -9,6 +9,11 @@ the repository root. Everything else lives here.
   types and what each type may hold. This is the requirements document the code
   follows.
 
+## Microsoft Entra ID
+
+- [entra.md](entra.md): moving the directory to Microsoft Entra ID (branch `feat/use-entra`): how the LDIF content
+  maps onto Entra, preparing a tenant with `entra/setup.sh`, the `DIRECTORY=ldap|entra` switch, and what is left.
+
 ## Sequence diagrams
 
 The diagrams are Mermaid, embedded in Markdown, and render on GitHub, GitLab and
