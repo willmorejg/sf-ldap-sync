@@ -1,30 +1,23 @@
 package com.acmeinsurance.directory.service;
 
 import static com.acmeinsurance.common.Constants.ACME_ACCOUNT_DN;
-import static com.acmeinsurance.common.Constants.ACME_ADDRESS_LINE2;
 import static com.acmeinsurance.common.Constants.ACME_DEACTIVATED;
 import static com.acmeinsurance.common.Constants.ACME_FEATURE_DN;
 import static com.acmeinsurance.common.Constants.ACME_POLICY_NUMBER;
-import static com.acmeinsurance.common.Constants.ACME_SALESFORCE_ID;
 import static com.acmeinsurance.common.Constants.ACME_SOURCE;
 import static com.acmeinsurance.common.Constants.ACME_UNDERWRITING_COMPANY_DN;
 import static com.acmeinsurance.common.Constants.ACME_USER_TYPE;
 import static com.acmeinsurance.common.Constants.CN;
-import static com.acmeinsurance.common.Constants.DEPARTMENT_NUMBER;
 import static com.acmeinsurance.common.Constants.DESCRIPTION;
 import static com.acmeinsurance.common.Constants.DISPLAY_NAME;
-import static com.acmeinsurance.common.Constants.EMPLOYEE_NUMBER;
 import static com.acmeinsurance.common.Constants.EXT_ACCOUNT_LEVEL;
 import static com.acmeinsurance.common.Constants.GIVEN_NAME;
 import static com.acmeinsurance.common.Constants.GRAPH_ACCOUNT_ENABLED;
-import static com.acmeinsurance.common.Constants.GRAPH_APP_ROLES;
 import static com.acmeinsurance.common.Constants.GRAPH_APP_ROLE_ID;
-import static com.acmeinsurance.common.Constants.GRAPH_EXTENSION_PREFIX;
 import static com.acmeinsurance.common.Constants.GRAPH_ID;
 import static com.acmeinsurance.common.Constants.GRAPH_ODATA_ID;
 import static com.acmeinsurance.common.Constants.GRAPH_PRINCIPAL_ID;
 import static com.acmeinsurance.common.Constants.GRAPH_RESOURCE_ID;
-import static com.acmeinsurance.common.Constants.GRAPH_VALUE;
 import static com.acmeinsurance.common.Constants.JSON_ATTRIBUTES;
 import static com.acmeinsurance.common.Constants.JSON_CN;
 import static com.acmeinsurance.common.Constants.JSON_CREATED;
@@ -64,17 +57,15 @@ import static com.acmeinsurance.common.Constants.KIND_CLIENT;
 import static com.acmeinsurance.common.Constants.KIND_FEATURE;
 import static com.acmeinsurance.common.Constants.KIND_PERMISSION;
 import static com.acmeinsurance.common.Constants.KIND_UNDERWRITING_COMPANY;
-import static com.acmeinsurance.common.Constants.L;
 import static com.acmeinsurance.common.Constants.MAIL;
-import static com.acmeinsurance.common.Constants.MOBILE;
-import static com.acmeinsurance.common.Constants.POSTAL_CODE;
 import static com.acmeinsurance.common.Constants.SN;
 import static com.acmeinsurance.common.Constants.SOURCE_MANUAL;
-import static com.acmeinsurance.common.Constants.ST;
-import static com.acmeinsurance.common.Constants.STREET;
 import static com.acmeinsurance.common.Constants.TELEPHONE_NUMBER;
-import static com.acmeinsurance.common.Constants.TITLE;
 import static com.acmeinsurance.common.Constants.UID;
+import static com.acmeinsurance.directory.service.EntraTenant.GROUP_EXTENSIONS;
+import static com.acmeinsurance.directory.service.EntraTenant.GROUP_PROPERTIES;
+import static com.acmeinsurance.directory.service.EntraTenant.USER_EXTENSIONS;
+import static com.acmeinsurance.directory.service.EntraTenant.USER_PROPERTIES;
 import static com.acmeinsurance.directory.service.EntryRules.ACTION_CREATE;
 import static com.acmeinsurance.directory.service.EntryRules.ACTION_DELETE;
 import static com.acmeinsurance.directory.service.EntryRules.ACTION_LOCK;
@@ -98,8 +89,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
 import com.acmeinsurance.common.graph.EntraConfig;
@@ -142,7 +133,6 @@ public class EntraEntryStore implements EntryStore {
     private static final Pattern NOT_NICKNAME = Pattern.compile("[^A-Za-z0-9._-]");
     /** Most users or groups read to answer one list or search (the match is made here). */
     private static final int SCAN_LIMIT = 5000;
-    private static final String PERMISSION_SEPARATOR = ".";
     /** Read-after-write: up to 10 reads, 150 ms apart at first, then up to 1 s apart (about 7 s in all). */
     private static final int SETTLE_ATTEMPTS = 10;
     private static final long SETTLE_PAUSE_MS = 150;
@@ -173,6 +163,8 @@ public class EntraEntryStore implements EntryStore {
     private static final String IDENTITIES = "identities";
     private static final String SIGN_IN_TYPE = "signInType";
     private static final String EMAIL_ADDRESS = "emailAddress";
+    /** Named in Graph's refusal of an email address that another user has. */
+    private static final String PROXY_ADDRESSES = "proxyAddresses";
     private static final String ISSUER = "issuer";
     private static final String ISSUER_ASSIGNED_ID = "issuerAssignedId";
     private static final String BUSINESS_PHONES = "businessPhones";
@@ -182,23 +174,7 @@ public class EntraEntryStore implements EntryStore {
     private static final String SECURITY_ENABLED = "securityEnabled";
     private static final String GRAPH_DISPLAY_NAME = "displayName";
     private static final String GRAPH_DESCRIPTION = "description";
-    private static final String GRAPH_IS_ENABLED = "isEnabled";
     private static final String GROUP_NICKNAME_PREFIX = "acct-";
-
-    /** LDAP attribute to Graph user property; telephoneNumber is businessPhones, a list. */
-    private static final Map<String, String> USER_PROPERTIES = Map.ofEntries(
-            Map.entry(GIVEN_NAME, "givenName"), Map.entry(SN, "surname"), Map.entry(CN, GRAPH_DISPLAY_NAME),
-            Map.entry(MAIL, "mail"), Map.entry(MOBILE, "mobilePhone"), Map.entry(STREET, "streetAddress"),
-            Map.entry(L, "city"), Map.entry(ST, "state"), Map.entry(POSTAL_CODE, "postalCode"),
-            Map.entry(TITLE, "jobTitle"), Map.entry(EMPLOYEE_NUMBER, "employeeId"),
-            Map.entry(DEPARTMENT_NUMBER, "department"));
-    /** LDAP attributes kept as directory extensions on users (acmePolicyNumber holds several values). */
-    private static final List<String> USER_EXTENSIONS = List.of(UID, DISPLAY_NAME, ACME_ADDRESS_LINE2,
-            ACME_POLICY_NUMBER, ACME_SALESFORCE_ID, ACME_SOURCE, ACME_USER_TYPE, ACME_DEACTIVATED);
-    private static final Map<String, String> GROUP_PROPERTIES =
-            Map.of(DISPLAY_NAME, GRAPH_DISPLAY_NAME, DESCRIPTION, GRAPH_DESCRIPTION);
-    private static final List<String> GROUP_EXTENSIONS =
-            List.of(CN, EXT_ACCOUNT_LEVEL, ACME_SALESFORCE_ID, ACME_SOURCE, ACME_UNDERWRITING_COMPANY_DN);
 
     /** A user or group as read, in LDAP terms. */
     private record Loaded(KindDef kind, String id, JsonNode node, Map<String, List<String>> attrs,
@@ -206,25 +182,20 @@ public class EntraEntryStore implements EntryStore {
                           Map<String, String> assignments) {
     }
 
-    /** One of acme-insurance-api's app roles: value feature.permission, or the feature alone. */
-    private record Role(String id, String value, String feature, String permission, String displayName,
-                        String description) {
-    }
-
     private final GraphClient graph;
     private final Kinds kinds;
     private final AuditLog audit;
     private final EntraConfig entra;
+    private final EntraTenant tenant;
     private final int listLimit;
-    private final AtomicReference<List<Role>> roles = new AtomicReference<>();
-    private final AtomicReference<String> apiServicePrincipal = new AtomicReference<>();
 
     public EntraEntryStore(final GraphClient graph, final Kinds kinds, final AuditLog audit, final EntraConfig entra,
-                           final DirectoryConfig cfg) {
+                           final EntraTenant tenant, final DirectoryConfig cfg) {
         this.graph = graph;
         this.kinds = kinds;
         this.audit = audit;
         this.entra = entra;
+        this.tenant = tenant;
         this.listLimit = cfg.query().listLimit();
     }
 
@@ -302,7 +273,7 @@ public class EntraEntryStore implements EntryStore {
             if (!users(ext(UID) + EQ + GraphClient.literal(uid), 1).isEmpty()) {
                 throw ApiException.conflict("The user name " + uid + " is taken");
             }
-            final JsonNode created = graph.post(USERS, newUser(k, uid, values));
+            final JsonNode created = writeUser(() -> graph.post(USERS, newUser(k, uid, values)), first(values, MAIL));
             id = created.path(GRAPH_ID).asText();
             dn = created.path(UPN).asText(upn(uid));
             grant(id, List.of(), values.getOrDefault(ACME_ACCOUNT_DN, List.of()));
@@ -680,7 +651,7 @@ public class EntraEntryStore implements EntryStore {
         if (features) {
             final Set<String> roleIds = new LinkedHashSet<>();
             for (final JsonNode a : related(USERS + "/" + p.id() + APP_ROLE_ASSIGNMENTS)) {
-                if (apiServicePrincipal().equals(text(a, GRAPH_RESOURCE_ID))) {
+                if (tenant.apiServicePrincipal().equals(text(a, GRAPH_RESOURCE_ID))) {
                     roleIds.add(text(a, GRAPH_APP_ROLE_ID));
                     p.assignments().put(text(a, GRAPH_APP_ROLE_ID), text(a, GRAPH_ID));
                 }
@@ -697,12 +668,12 @@ public class EntraEntryStore implements EntryStore {
         u.put(GRAPH_ACCOUNT_ENABLED, true);
         u.put(MAIL_NICKNAME, nickname(uid));
         u.put(UPN, upn(uid));
-        // Nobody knows this password: staff give a temporary one with Reset password, as with LDAP.
+        // Graph wants a password; nobody knows or needs this one: people sign in with an emailed code.
         u.put(PASSWORD_PROFILE, Map.of(PASSWORD, EntryRules.temporaryPassword() + "-" + EntryRules.temporaryPassword(),
                 FORCE_CHANGE, true));
         final String mail = first(values, MAIL);
         if (entra.emailSignIn() && mail != null) {
-            u.put(IDENTITIES, List.of(Map.of(SIGN_IN_TYPE, EMAIL_ADDRESS, ISSUER, domain(), ISSUER_ASSIGNED_ID, mail)));
+            u.put(IDENTITIES, List.of(emailIdentity(mail)));
         }
         userFields(u, values, false);
         u.put(ext(ACME_USER_TYPE), k.userType());
@@ -820,14 +791,18 @@ public class EntraEntryStore implements EntryStore {
         final Map<String, Object> patch = new LinkedHashMap<>();
         if (e.kind().person()) {
             userFields(patch, changes, true);
+            if (entra.emailSignIn() && changes.containsKey(MAIL)) {
+                patch.put(IDENTITIES, identities(e.id(), first(changes, MAIL)));
+            }
+            // First, so that an address someone else has refuses the whole change.
+            if (!patch.isEmpty()) {
+                writeUser(() -> graph.patch(USERS + "/" + e.id(), patch), first(changes, MAIL));
+            }
             if (changes.containsKey(ACME_ACCOUNT_DN)) {
                 grant(e.id(), e.attrs().getOrDefault(ACME_ACCOUNT_DN, List.of()), changes.get(ACME_ACCOUNT_DN));
             }
             if (changes.containsKey(ACME_FEATURE_DN)) {
                 assign(e.id(), e.assignments(), changes.get(ACME_FEATURE_DN));
-            }
-            if (!patch.isEmpty()) {
-                graph.patch(USERS + "/" + e.id(), patch);
             }
             return;
         }
@@ -844,6 +819,48 @@ public class EntraEntryStore implements EntryStore {
         if (!patch.isEmpty()) {
             graph.patch(GROUPS + "/" + e.id(), patch);
         }
+    }
+
+    /**
+     * The person's identities with their sign-in address changed. The mail property is only contact information:
+     * Entra's sign-in page looks for the emailAddress identity, which must be unique in the tenant.
+     */
+    private List<Object> identities(final String userId, final String mail) {
+        if (mail == null) {
+            throw ApiException.badRequest("Email cannot be empty: it is the address they sign in with");
+        }
+        final List<Object> out = new ArrayList<>();
+        for (final JsonNode i : graph.get(USERS + "/" + userId + "?" + SELECT + IDENTITIES).path(IDENTITIES)) {
+            if (!EMAIL_ADDRESS.equals(text(i, SIGN_IN_TYPE))) {
+                out.add(i);
+            }
+        }
+        out.add(emailIdentity(mail));
+        return out;
+    }
+
+    private Map<String, String> emailIdentity(final String mail) {
+        return Map.of(SIGN_IN_TYPE, EMAIL_ADDRESS, ISSUER, domain(), ISSUER_ASSIGNED_ID, mail);
+    }
+
+    /** Writes a user; Entra's answer to an address already in use becomes one a person can act on. */
+    private static <T> T writeUser(final Supplier<T> write, final String mail) {
+        try {
+            return write.get();
+        } catch (final GraphException e) {
+            if (e.status() == 400 && mail != null && e.getMessage().contains(PROXY_ADDRESSES)) {
+                throw ApiException.conflict("Someone already signs in with " + mail + ". Each person needs their own "
+                        + "address; if your mailbox supports it, add a tag, such as name+agent@example.com");
+            }
+            throw e;
+        }
+    }
+
+    private static void writeUser(final Runnable write, final String mail) {
+        writeUser(() -> {
+            write.run();
+            return null;
+        }, mail);
     }
 
     /** Makes the person a member of exactly the wanted account groups (among the ones they had). */
@@ -865,7 +882,7 @@ public class EntraEntryStore implements EntryStore {
     private void assign(final String userId, final Map<String, String> had, final List<String> wanted) {
         final Set<String> want = new LinkedHashSet<>();
         for (final String grant : wanted) {
-            final List<Role> rs = rolesFor(grant);
+            final List<EntraTenant.Role> rs = rolesFor(grant);
             if (rs.isEmpty()) {
                 throw ApiException.badRequest("No such feature or permission: " + grant);
             }
@@ -874,7 +891,7 @@ public class EntraEntryStore implements EntryStore {
         for (final String roleId : want) {
             if (!had.containsKey(roleId)) {
                 graph.post(USERS + "/" + userId + APP_ROLE_ASSIGNMENTS, Map.of(GRAPH_PRINCIPAL_ID, userId,
-                        GRAPH_RESOURCE_ID, apiServicePrincipal(), GRAPH_APP_ROLE_ID, roleId));
+                        GRAPH_RESOURCE_ID, tenant.apiServicePrincipal(), GRAPH_APP_ROLE_ID, roleId));
             }
         }
         had.forEach((roleId, assignmentId) -> {
@@ -899,54 +916,17 @@ public class EntraEntryStore implements EntryStore {
 
     // ---- features (app roles) -------------------------------------------------------
 
-    private List<Role> roles() {
-        List<Role> r = roles.get();
-        if (r == null) {
-            final JsonNode apps = graph.get("/applications?$filter=" + GraphClient.encode("appId eq "
-                    + GraphClient.literal(apiAppId())) + "&" + SELECT + GRAPH_APP_ROLES);
-            final List<Role> out = new ArrayList<>();
-            for (final JsonNode app : apps.path(GRAPH_VALUE)) {
-                for (final JsonNode role : app.path(GRAPH_APP_ROLES)) {
-                    if (role.path(GRAPH_IS_ENABLED).asBoolean(true)) {
-                        final String value = text(role, GRAPH_VALUE);
-                        final int dot = value.indexOf(PERMISSION_SEPARATOR);
-                        out.add(new Role(text(role, GRAPH_ID), value, dot < 0 ? value : value.substring(0, dot),
-                                dot < 0 ? null : value.substring(dot + 1), text(role, GRAPH_DISPLAY_NAME),
-                                text(role, GRAPH_DESCRIPTION)));
-                    }
-                }
-            }
-            r = List.copyOf(out);
-            roles.set(r);
-        }
-        return r;
-    }
-
-    private String apiServicePrincipal() {
-        String id = apiServicePrincipal.get();
-        if (id == null) {
-            final JsonNode sps = graph.get("/servicePrincipals?$filter=" + GraphClient.encode("appId eq "
-                    + GraphClient.literal(apiAppId())) + "&" + SELECT + GRAPH_ID);
-            id = sps.path(GRAPH_VALUE).path(0).path(GRAPH_ID).asText(null);
-            if (id == null) {
-                throw new IllegalStateException("acme-insurance-api has no service principal: run entra/setup.sh");
-            }
-            apiServicePrincipal.set(id);
-        }
-        return id;
-    }
-
     /** Features as entries (id feature:name), and the permissions of one feature (id: the app role's ID). */
     private List<Loaded> roleEntries(final KindDef k, final String featureId) {
         final List<Loaded> out = new ArrayList<>();
         if (KIND_FEATURE.equals(k.id())) {
-            final Map<String, Role> byFeature = new LinkedHashMap<>();
-            roles().forEach(r -> byFeature.putIfAbsent(r.feature(), r));
+            final Map<String, EntraTenant.Role> byFeature = new LinkedHashMap<>();
+            tenant.roles().forEach(r -> byFeature.putIfAbsent(r.feature(), r));
             byFeature.forEach((name, r) -> out.add(roleEntry(k, FEATURE_ID_PREFIX + name, name,
                     r.permission() == null ? r.displayName() : name, r.permission() == null ? r.description() : null,
                     null)));
         } else {
-            for (final Role r : roles()) {
+            for (final EntraTenant.Role r : tenant.roles()) {
                 final String parent = FEATURE_ID_PREFIX + r.feature();
                 if (r.permission() != null && (featureId == null || featureId.equals(parent))) {
                     out.add(roleEntry(k, r.id(), r.permission(), r.displayName(), r.description(), parent));
@@ -969,21 +949,21 @@ public class EntraEntryStore implements EntryStore {
     }
 
     /** The app roles a grant stands for: every role of a feature (feature:name), or one permission's role. */
-    private List<Role> rolesFor(final String grant) {
+    private List<EntraTenant.Role> rolesFor(final String grant) {
         if (grant.startsWith(FEATURE_ID_PREFIX)) {
             final String name = grant.substring(FEATURE_ID_PREFIX.length());
-            return roles().stream().filter(r -> r.feature().equals(name)).toList();
+            return tenant.roles().stream().filter(r -> r.feature().equals(name)).toList();
         }
-        return roles().stream().filter(r -> r.id().equals(grant)).toList();
+        return tenant.roles().stream().filter(r -> r.id().equals(grant)).toList();
     }
 
     /** Assigned roles as grants: a feature when every one of its roles is assigned, otherwise each permission. */
     private List<String> featureGrants(final Set<String> roleIds) {
         final List<String> out = new ArrayList<>();
-        final Map<String, List<Role>> byFeature = new LinkedHashMap<>();
-        roles().forEach(r -> byFeature.computeIfAbsent(r.feature(), f -> new ArrayList<>()).add(r));
+        final Map<String, List<EntraTenant.Role>> byFeature = new LinkedHashMap<>();
+        tenant.roles().forEach(r -> byFeature.computeIfAbsent(r.feature(), f -> new ArrayList<>()).add(r));
         byFeature.forEach((feature, rs) -> {
-            final List<Role> held = rs.stream().filter(r -> roleIds.contains(r.id())).toList();
+            final List<EntraTenant.Role> held = rs.stream().filter(r -> roleIds.contains(r.id())).toList();
             if (!held.isEmpty() && held.size() == rs.size()) {
                 out.add(FEATURE_ID_PREFIX + feature);
             } else {
@@ -997,13 +977,8 @@ public class EntraEntryStore implements EntryStore {
         if (grant.startsWith(FEATURE_ID_PREFIX)) {
             return grant.substring(FEATURE_ID_PREFIX.length());
         }
-        return roles().stream().filter(r -> r.id().equals(grant)).findFirst()
+        return tenant.roles().stream().filter(r -> r.id().equals(grant)).findFirst()
                 .map(r -> r.feature() + PATH_SEPARATOR + r.permission()).orElse(grant);
-    }
-
-    private String apiAppId() {
-        return entra.apiAppId().orElseThrow(() -> new IllegalStateException(
-                "entra.api-app-id (ENTRA_API_APP_ID) is not set: run entra/setup.sh"));
     }
 
     // ---- JSON for the app -----------------------------------------------------------
@@ -1075,7 +1050,7 @@ public class EntraEntryStore implements EntryStore {
     // ---- helpers --------------------------------------------------------------------
 
     private String ext(final String name) {
-        return GRAPH_EXTENSION_PREFIX + apiAppId().replace("-", "") + "_" + name;
+        return tenant.ext(name);
     }
 
     private String userSelect() {

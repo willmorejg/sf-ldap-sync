@@ -6,6 +6,7 @@ import static com.acmeinsurance.common.Constants.HEADER_CONTENT_TYPE;
 import static com.acmeinsurance.common.Constants.MEDIA_TYPE_FORM;
 import static com.acmeinsurance.common.Constants.OIDC_AUTHORIZATION_ENDPOINT;
 import static com.acmeinsurance.common.Constants.OIDC_DISCOVERY;
+import static com.acmeinsurance.common.Constants.OIDC_END_SESSION_ENDPOINT;
 import static com.acmeinsurance.common.Constants.OIDC_ISSUER;
 import static com.acmeinsurance.common.Constants.OIDC_JWKS_URI;
 import static com.acmeinsurance.common.Constants.OIDC_TOKEN_ENDPOINT;
@@ -70,7 +71,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 public class EntraSignIn {
 
     /** Entra's endpoints, from its OpenID Connect discovery document. */
-    record Endpoints(String issuer, String authorize, String token, String jwks) {
+    public record Endpoints(String issuer, String authorize, String token, String jwks, String endSession) {
     }
 
     private static final Logger LOG = Logger.getLogger(EntraSignIn.class);
@@ -82,6 +83,7 @@ public class EntraSignIn {
     private static final String BASE_SCOPES = "openid offline_access ";
     private static final String API_SCOPE = "/access";
     private static final String API_URI_PREFIX = "api://";
+    private static final String POST_LOGOUT_REDIRECT_URI = "post_logout_redirect_uri";
 
     private final EntraConfig cfg;
     private final ObjectMapper json;
@@ -105,6 +107,14 @@ public class EntraSignIn {
         q.put(PARAM_CODE_CHALLENGE, codeChallenge);
         q.put(PARAM_CODE_CHALLENGE_METHOD, PKCE_METHOD_S256);
         return endpoints().authorize() + "?" + form(q);
+    }
+
+    /**
+     * Entra's sign-out page. Entra keeps its own session in the browser, so without this the next sign-in goes
+     * straight through. It sends the browser back only to an address registered for the app: the redirect URI.
+     */
+    public String signOutUrl(final String redirectUri) {
+        return endpoints().endSession() + "?" + form(Map.of(POST_LOGOUT_REDIRECT_URI, redirectUri));
     }
 
     public OAuthClient.Tokens redeemCode(final String code, final String verifier, final String redirectUri) {
@@ -177,7 +187,7 @@ public class EntraSignIn {
         }
     }
 
-    Endpoints endpoints() {
+    public Endpoints endpoints() {
         Endpoints e = endpoints.get();
         if (e == null) {
             final String authority = cfg.authority().filter(s -> !s.isBlank()).orElseThrow(() -> new ApiException(
@@ -189,7 +199,8 @@ public class EntraSignIn {
                 throw new ApiException(503, SIGN_IN_FAILED, "Entra's discovery document could not be read");
             }
             e = new Endpoints(d.path(OIDC_ISSUER).asText(), d.path(OIDC_AUTHORIZATION_ENDPOINT).asText(),
-                    d.path(OIDC_TOKEN_ENDPOINT).asText(), d.path(OIDC_JWKS_URI).asText());
+                    d.path(OIDC_TOKEN_ENDPOINT).asText(), d.path(OIDC_JWKS_URI).asText(),
+                    d.path(OIDC_END_SESSION_ENDPOINT).asText());
             endpoints.set(e);
         }
         return e;

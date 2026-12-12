@@ -534,7 +534,7 @@ token service) and Camel REST (InsureDirectory, the sync trigger) are logged ali
 `DIRECTORY=entra` points InsureDirectory at a Microsoft Entra ID tenant through Microsoft Graph instead of
 OpenLDAP (`DIRECTORY=ldap`, the default). `entra/setup.sh <tenant>` prepares the tenant from `entra/tenant.json` and
 writes the `ENTRA_*` values to `.env`. People become users, accounts become nested security groups, features become
-app roles; InsureDirectory's screens do not change. Sign-in, the sync and the query builder still use OpenLDAP for
+app roles; staff sign in with an emailed code, and the query builder writes Microsoft Graph code. The sync still uses OpenLDAP for
 now. Details, setup steps and status: [docs/entra.md](docs/entra.md).
 
 ## Next steps

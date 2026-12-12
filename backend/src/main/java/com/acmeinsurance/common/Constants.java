@@ -312,6 +312,8 @@ public enum Constants {
     public static final String JSON_ID = "id";
     /** /api/me: whether people have passwords here (false with Entra: they sign in with an emailed code). */
     public static final String JSON_PASSWORDS = "passwords";
+    /** /api/me: the directory in use, ldap or entra; the query page differs. */
+    public static final String JSON_DIRECTORY = "directory";
     public static final String JSON_DN = "dn";
     public static final String JSON_KIND = "kind";
     public static final String JSON_KIND_LABEL = "kindLabel";
@@ -356,6 +358,8 @@ public enum Constants {
     public static final String JSON_USERNAME = "username";
     public static final String JSON_PERMISSIONS = "permissions";
     public static final String JSON_SIGNED_OUT = "signedOut";
+    /** Where the browser goes next to sign out of the sign-in service too (Entra). */
+    public static final String JSON_SIGN_OUT_URL = "signOutUrl";
     public static final String JSON_CN = "cn";
     public static final String JSON_MAIL = "mail";
     /** Error codes of the API ("error" in the JSON body); also the reasons on /signed-out. */
@@ -421,6 +425,7 @@ public enum Constants {
     public static final String OIDC_AUTHORIZATION_ENDPOINT = "authorization_endpoint";
     public static final String OIDC_TOKEN_ENDPOINT = "token_endpoint";
     public static final String OIDC_JWKS_URI = "jwks_uri";
+    public static final String OIDC_END_SESSION_ENDPOINT = "end_session_endpoint";
     public static final String GRAPH_EXTENSION_PREFIX = "extension_";
 
     // ---- Crypto ----------------------------------------------------------------

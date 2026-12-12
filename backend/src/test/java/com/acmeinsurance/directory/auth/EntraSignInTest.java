@@ -50,6 +50,13 @@ class EntraSignInTest {
     }
 
     @Test
+    void signsOutOfEntraAndComesBackToTheRegisteredAddress() {
+        final URI u = URI.create(signIn.signOutUrl(REDIRECT));
+        assertEquals("/" + FakeGraph.TENANT + "/oauth2/v2.0/logout", u.getPath());
+        assertEquals("post_logout_redirect_uri=" + REDIRECT, u.getQuery());
+    }
+
+    @Test
     void redeemsTheCodeAndReadsTheDirectoryRolesAndUid() throws MalformedClaimException {
         final String code = fake.issueCode(Map.of("uid", "csr1", "name", "CSR One", "roles",
                 List.of("directory.view-entries", "directory.edit-entries", "tester")));

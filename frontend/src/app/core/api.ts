@@ -38,6 +38,8 @@ export interface Me {
   permissions: string[];
   /** false when people sign in with an emailed code (Microsoft Entra ID): no passwords to reset. */
   passwords?: boolean;
+  /** The directory behind the app; the query page differs. */
+  directory?: 'ldap' | 'entra';
 }
 
 export interface EntrySummary {
@@ -118,6 +120,25 @@ export interface SchemaInfo {
   baseDn: string;
   attributes: { name: string; description: string | null; dn: boolean; singleValued: boolean }[];
   objectClasses: string[];
+}
+
+/** With Microsoft Entra ID: a read-only Graph request. where keeps matching items; each runs for every result. */
+export interface GraphRunRequest {
+  path: string;
+  where?: { property: string; in: string[] };
+  each?: string;
+  sizeLimit: number;
+}
+
+/** With Microsoft Entra ID: what the query page needs to build requests and code. */
+export interface GraphSchema {
+  apiAppId: string;
+  servicePrincipalId: string;
+  issuer: string;
+  jwksUri: string;
+  features: { id: string; value: string; displayName: string | null }[];
+  users: { name: string; property: string }[];
+  groups: { name: string; property: string }[];
 }
 
 export interface SavedQuery {
@@ -216,6 +237,18 @@ export class Api {
     return this.http.get<SchemaInfo>('/api/query/schema');
   }
 
+  runGraphQuery(req: GraphRunRequest): Observable<QueryResult> {
+    return this.http.post<QueryResult>('/api/query/run', req);
+  }
+
+  graphSchema(): Observable<GraphSchema> {
+    return this.http.get<GraphSchema>('/api/query/schema');
+  }
+
+  saveGraphQuery(q: { name: string; query: unknown }): Observable<SavedQuery> {
+    return this.http.post<SavedQuery>('/api/query/saved', q);
+  }
+
   savedQueries(): Observable<SavedQuery[]> {
     return this.http.get<SavedQuery[]>('/api/query/saved');
   }
@@ -237,8 +270,9 @@ export class Api {
     return this.http.get<AuditRecord[]>('/api/audit', { params });
   }
 
-  logout(): Observable<unknown> {
-    return this.http.post('/auth/logout', null);
+  /** Ends the session here. With Entra, signOutUrl is where the browser goes next to end the sign-in there too. */
+  logout(): Observable<{ signOutUrl?: string } | null> {
+    return this.http.post<{ signOutUrl?: string } | null>('/auth/logout', null);
   }
 }
 

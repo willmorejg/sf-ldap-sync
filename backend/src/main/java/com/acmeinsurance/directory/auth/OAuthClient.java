@@ -18,6 +18,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 import org.jboss.logging.Logger;
@@ -97,6 +98,11 @@ public class OAuthClient {
         q.put(PARAM_CODE_CHALLENGE_METHOD, PKCE_METHOD_S256);
         return PATH_AUTHORIZE + "?" + q.entrySet().stream()
                 .map(e -> enc(e.getKey()) + "=" + enc(e.getValue())).collect(Collectors.joining("&"));
+    }
+
+    /** Where to send the browser to sign out of Entra too; empty with the token service, which keeps no session. */
+    public Optional<String> signOutUrl() {
+        return viaEntra() ? Optional.of(entra.signOutUrl(redirectUri())) : Optional.empty();
     }
 
     public Tokens redeemCode(final String code, final String verifier) {

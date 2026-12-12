@@ -13,8 +13,8 @@ LDIF content is mapped onto Entra's own objects below.
 |---|---|---|
 | 1 | `entra/setup.sh`: app registrations, app roles, extensions, permissions, secrets | Run against the sample External ID tenant on 2026-12-11 |
 | 2 | `DIRECTORY=ldap\|entra` for InsureDirectory (people, accounts, grants, lock, reset) | Done for InsureDirectory: tested against a fake Graph, and run live against the tenant on 2026-12-11 (agency › agreement › book, member with policies, agent with grants, grant changes, lookup, lock, unlock, reset; 11/11 checks). The Salesforce sync and CSV intake still write to LDAP |
-| 3 | Sign-in through Entra for InsureDirectory and insure-ldap-sample: Entra issues the tokens, people sign in with an emailed one-time code | InsureDirectory: signed in for real with an emailed code on 2026-12-11. insure-ldap-sample: built and tested against Entra-shaped tokens; a member's sign-in not yet tried |
-| 4 | Query builder and code generator for Graph (feature lookups to plug into apps) | Not started |
+| 3 | Sign-in through Entra for InsureDirectory and insure-ldap-sample: Entra issues the tokens, people sign in with an emailed one-time code | InsureDirectory: signed in for real with an emailed code on 2026-12-11. insure-ldap-sample: a member added in InsureDirectory signed in and saw their policies on 2026-12-12 |
+| 4 | Query builder and code generator for Graph (feature lookups to plug into apps) | Built. Every kind of generated code compiled and run against the tenant on 2026-12-12 (15 combinations, plus the token check with local tokens) |
 | 5 | Migration job: OpenLDAP to Entra | Not started |
 | 6 | Retire OpenLDAP, phpLDAPadmin and the token service | Not started |
 
@@ -116,19 +116,70 @@ The apps:
   scope `openid offline_access api://{api}/access`); the backend redeems the code and refreshes with the
   insure-directory secret, verifies the access token against Entra's published keys (issuer from discovery, audience
   acme-insurance-api), and reads the permissions from `roles` (`directory.*`) and the user name from `uid`.
+- **Sign out** in either app ends the app's own session, then sends the browser to Entra's sign-out page. Entra keeps
+  a session of its own in the browser; without that step the next sign-in would go through unasked. Entra comes back
+  to the app's registered redirect URI, without a code. The other app's own session, if it has one, stays open.
 - **insure-ldap-sample**: `SAMPLE_AUTH=entra` reads Entra's discovery document, asks for the same scope, and checks
   tokens of type `JWT` for acme-insurance-api. It reads `uid`, `roles` (as features: `tester` and `feature.permission`),
   `policies` (a list or one string) and the flat address claims.
 
-A staff member created through Graph with an email identity signs in with the one-time code (2026-12-11). Not yet
-verified: whether Entra puts the multi-valued `policies` extension into a member's token, and in what form.
+A staff member created through Graph with an email identity signs in with the one-time code (2026-12-11).
+A member added in InsureDirectory signs in to insure-ldap-sample the same way and sees their policies, so the
+`policies` extension reaches the token (2026-12-12).
 
 To try it: add yourself as staff, restart the backend, and sign in at http://localhost:8080 with the code Entra
 emails you.
 
 ```bash
-entra/setup.sh sampleacmeinsurance.onmicrosoft.com --staff you@example.com "Your Name"
+entra/setup.sh sampleacmeinsurance.onmicrosoft.com --staff you+staff@example.com "Your Name"
 ```
+
+### Email addresses
+
+Each person needs **their own** address: it is how Entra knows them. Entra refuses a second user with the same one, in
+any case (tried on 2026-12-12), and InsureDirectory answers 409. To give several test accounts one mailbox, use tagged
+addresses, which Gmail, Outlook.com and others deliver to the same inbox: `you+member@example.com`,
+`you+agent@example.com`. To Entra they are different people.
+
+Never give anyone the address of the tenant's **administrator**: External ID has a
+[known issue](https://learn.microsoft.com/entra/external-id/customers/troubleshooting-known-issues) where that can
+keep the administrator from signing in to the tenant. `--staff` refuses it for the administrator who is signed in.
+
+**Administrator access needs a backup.** Entra asks the administrator for multifactor authentication, so losing that
+one device can lock everyone out of the tenant. For this sample, add a second sign-in method at
+`https://mysignins.microsoft.com/security-info?tenantId={tenant ID}` (the tenant ID matters: without it the page can
+open the personal Microsoft account). A production tenant needs a second administrator account with its own sign-in
+method.
+
+Changing a person's Email in InsureDirectory changes the address they sign in with. It cannot be emptied.
+
+## Step 4: the query builder
+
+With `DIRECTORY=entra`, the Query builder page asks Microsoft Graph instead of LDAP. It starts from a question:
+
+| Question | Asks | Permission for your application |
+|---|---|---|
+| Does the signed-in person have a feature? | Nobody: the `roles` claim of their access token | None. Prefer this one |
+| Which features does a person have? | Their app role assignments | `Directory.Read.All` |
+| Who has a feature? | acme-insurance-api's assignments | `Application.Read.All` |
+| Which accounts may a person see? | Their direct group memberships, then everything below each | `Directory.Read.All` |
+| Find people or accounts | Users or groups, with a filter | `User.Read.All` or `Group.Read.All` |
+
+The permissions are the smallest Microsoft documents for each request. The generated code was run with the backend's
+broader ones, so try it with your application's own registration before relying on them.
+
+- The browser builds the request (`frontend/src/app/pages/graph-query.ts`); the code and Run use the same one. Code
+  comes for the Graph SDK for Java, for Java's HttpClient (with Jackson) and for curl (with jq; first page only).
+- `directory/service/EntraQueryService` runs it. The backend can change everyone in the tenant, so it accepts only
+  the read-only paths above, takes the query string apart and rebuilds it.
+- Graph has no "contains". Requests send `$count=true` and `ConsistencyLevel: eventual`, which "is not", "is empty"
+  and filters on descriptions need.
+- Queries are saved in the same table as LDAP ones; the page lists those of the directory in use.
+
+**Account grants must be read from direct memberships.** A book's group is a member of its agreement's, and that of
+its agency's, so a person's *transitive* memberships, and a token's `groups` claim, also name every account *above* a
+grant. Reading those would turn access to one book into access to the agency. Read `memberOf`, then go down with
+`transitiveMembers`, as InsureDirectory and the generated code do.
 
 ## Step 2: the directory switch
 
@@ -150,7 +201,6 @@ an agreement or book whose parent link still fails is deleted again. Deleting a 
 can still be refused for a few seconds ("has entries below it"); trying again shortly after works. `FakeGraph.lag(n)`
 imitates this in the tests. The setup script retries the same way when it creates a service principal for a new app.
 
-Not yet on Entra: the Salesforce sync and CSV intake (they still write to OpenLDAP), the query builder (step 4),
-and the sync trigger (`/sync/salesforce` still wants a token from the token service). Lists and
+Not yet on Entra: the Salesforce sync and CSV intake (they still write to OpenLDAP), and the sync trigger (`/sync/salesforce` still wants a token from the token service). Lists and
 searches read up to 5,000 users or groups and match names in the backend, which is fine for a sample tenant;
 a large tenant would want Graph's `$search` instead.

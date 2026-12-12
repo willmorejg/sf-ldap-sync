@@ -16,9 +16,11 @@ import static com.acmeinsurance.common.Constants.HEADER_COOKIE;
 import static com.acmeinsurance.common.Constants.HEADER_LOCATION;
 import static com.acmeinsurance.common.Constants.HEADER_SET_COOKIE;
 import static com.acmeinsurance.common.Constants.JSON_NAME;
+import static com.acmeinsurance.common.Constants.JSON_DIRECTORY;
 import static com.acmeinsurance.common.Constants.JSON_PASSWORDS;
 import static com.acmeinsurance.common.Constants.JSON_PERMISSIONS;
 import static com.acmeinsurance.common.Constants.JSON_SIGNED_OUT;
+import static com.acmeinsurance.common.Constants.JSON_SIGN_OUT_URL;
 import static com.acmeinsurance.common.Constants.JSON_USERNAME;
 import static com.acmeinsurance.common.Constants.PARAM_CODE;
 import static com.acmeinsurance.common.Constants.PARAM_ERROR;
@@ -38,6 +40,7 @@ import java.time.Instant;
 import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
@@ -81,12 +84,14 @@ public class AuthFlow {
     private final SessionStore sessions;
     private final boolean secureCookie;
     private final boolean passwords;
+    private final String backend;
 
     public AuthFlow(final OAuthClient oauth, final SessionStore sessions, final DirectoryConfig cfg) {
         this.oauth = oauth;
         this.sessions = sessions;
         this.secureCookie = cfg.publicUrl().startsWith(SCHEME_HTTPS);
         this.passwords = cfg.backend() != DirectoryConfig.Backend.ENTRA;
+        this.backend = cfg.backend().name().toLowerCase(Locale.ROOT);
     }
 
     /** GET /auth/login?returnTo=/path */
@@ -97,16 +102,21 @@ public class AuthFlow {
         redirect(ex, oauth.authorizeUrl(state, challenge(verifier)));
     }
 
-    /** GET /auth/callback?code=...&state=... (or ?error=...) */
+    /** GET /auth/callback?code=...&state=... (or ?error=...); with none of them, Entra has signed the user out. */
     public void callback(final Exchange ex) {
         final String error = ex.getIn().getHeader(PARAM_ERROR, String.class);
         if (error != null) {
             redirect(ex, SIGNED_OUT + error);
             return;
         }
-        final Instant now = Instant.now();
-        final SessionStore.Pending pending = sessions.finish(ex.getIn().getHeader(PARAM_STATE, String.class), now);
+        final String state = ex.getIn().getHeader(PARAM_STATE, String.class);
         final String code = ex.getIn().getHeader(PARAM_CODE, String.class);
+        if (state == null && code == null) {
+            redirect(ex, PATH_SIGNED_OUT);
+            return;
+        }
+        final Instant now = Instant.now();
+        final SessionStore.Pending pending = sessions.finish(state, now);
         if (pending == null || code == null) {
             redirect(ex, SIGNED_OUT + REASON_EXPIRED);
             return;
@@ -132,11 +142,18 @@ public class AuthFlow {
         redirect(ex, pending.returnTo());
     }
 
-    /** POST /auth/logout */
+    /** POST /auth/logout: ends the session here, and says where to end the sign-in service's, if it keeps one. */
     public Map<String, Object> logout(final Exchange ex) {
         sessions.remove(sessionId(ex.getIn().getHeader(HEADER_COOKIE, String.class)));
         ex.getMessage().setHeader(HEADER_SET_COOKIE, cookie("", 0));
-        return Map.of(JSON_SIGNED_OUT, true);
+        final Map<String, Object> m = new LinkedHashMap<>();
+        m.put(JSON_SIGNED_OUT, true);
+        try {
+            oauth.signOutUrl().ifPresent(url -> m.put(JSON_SIGN_OUT_URL, url));
+        } catch (final ApiException e) {
+            LOG.warnf("signed out here, but not of Entra: %s", e.getMessage());
+        }
+        return m;
     }
 
     /** GET /api/me */
@@ -146,6 +163,7 @@ public class AuthFlow {
         m.put(JSON_NAME, s.name());
         m.put(JSON_PERMISSIONS, List.copyOf(new TreeSet<>(s.permissions())));
         m.put(JSON_PASSWORDS, passwords);
+        m.put(JSON_DIRECTORY, backend);
         return m;
     }
 

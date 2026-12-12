@@ -29,6 +29,6 @@ export class App {
     this.session.kinds().filter((k) => k.group === 'Accounts' && !['agency', 'agreement', 'book'].includes(k.id)));
 
   protected signOut(): void {
-    this.api.logout().subscribe({ complete: () => location.assign('/signed-out') });
+    this.api.logout().subscribe((r) => location.assign(r?.signOutUrl ?? '/signed-out'));
   }
 }

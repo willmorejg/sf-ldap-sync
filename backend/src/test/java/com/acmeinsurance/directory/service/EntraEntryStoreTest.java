@@ -59,7 +59,7 @@ class EntraEntryStoreTest {
         final GraphClient graph = new GraphClient(new GraphClient.Settings(fake.tokenUrl(), fake.graphUrl(),
                 entra.graphScope(), FakeGraph.CLIENT_ID, FakeGraph.CLIENT_SECRET), new ObjectMapper());
         audit = new AuditLog(new Database(cfg));
-        entries = new EntraEntryStore(graph, new Kinds(cfg), audit, entra, cfg);
+        entries = new EntraEntryStore(graph, new Kinds(cfg), audit, entra, new EntraTenant(graph, entra), cfg);
         session = new Session("s1", Instant.now());
         session.update("csr1", "CSR One", Set.of("view-entries", "edit-entries"), "at", Instant.now(), "rt");
     }
@@ -303,5 +303,27 @@ class EntraEntryStoreTest {
         assertEquals("Acme Mutual", ((Map<?, ?>) saved.get("labels")).get(company));
         final String feature = (String) entries.lookup("feature", "test").getFirst().get("dn");
         assertEquals("feature:tester", feature);
+    }
+
+    @Test
+    void theEmailIsTheSignInAddressAndEachPersonNeedsTheirOwn() {
+        final String one = (String) entries.create(session, "internal", attrs("uid", List.of("one"), "sn",
+                List.of("One"), "mail", List.of("me@example.com"))).get("id");
+        // A tagged address is another address to Entra, though the mail reaches the same inbox.
+        final String two = (String) entries.create(session, "member", attrs("uid", List.of("two"), "sn",
+                List.of("Two"), "mail", List.of("me+member@example.com"))).get("id");
+        final Map<String, Object> same = attrs("uid", List.of("three"), "sn", List.of("Three"), "mail",
+                List.of("ME@example.com"));
+        assertEquals(409, assertThrows(ApiException.class, () -> entries.create(session, "member", same)).status());
+        final Map<String, Object> taken = attrs("mail", List.of("me@example.com"));
+        assertEquals(409, assertThrows(ApiException.class, () -> entries.update(session, "member", two, taken))
+                .status());
+
+        entries.update(session, "internal", one, attrs("mail", List.of("me+staff@example.com")));
+        assertEquals("me+staff@example.com", fake.user(one).path("identities").path(0).path("issuerAssignedId")
+                .asText());
+        final Map<String, Object> none = attrs("mail", List.of());
+        assertEquals(400, assertThrows(ApiException.class, () -> entries.update(session, "internal", one, none))
+                .status());
     }
 }

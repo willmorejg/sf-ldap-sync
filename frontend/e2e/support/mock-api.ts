@@ -1,6 +1,7 @@
 import type { Page, Request, Route } from '@playwright/test';
 import type {
-  AuditRecord, Entry, EntryList, EntrySummary, LookupItem, Me, QueryRequest, QueryResult, SavedQuery, SchemaInfo,
+  AuditRecord, Entry, EntryList, EntrySummary, GraphSchema, LookupItem, Me, QueryRequest, QueryResult, SavedQuery,
+  SchemaInfo,
 } from '../../src/app/core/api';
 import { BASE, KINDS, MockKind, publicKinds } from './kinds';
 
@@ -34,6 +35,19 @@ const kindOf = (k: string): MockKind | undefined => KINDS.find((x) => x.id === k
 const rdnValue = (dn: string): string => dn.split(',')[0].split('=')[1];
 const parentOf = (dn: string): string => dn.slice(dn.indexOf(',') + 1);
 
+const EXT = 'extension_11111111222233334444555555555555_';
+/** What /api/query/schema answers when the directory is Microsoft Entra ID (me.directory = 'entra'). */
+const GRAPH_SCHEMA: GraphSchema = {
+  apiAppId: '11111111-2222-3333-4444-555555555555', servicePrincipalId: '99999999-0000-0000-0000-000000000000',
+  issuer: 'https://tenant.ciamlogin.com/tenant/v2.0', jwksUri: 'https://acme.ciamlogin.com/tenant/discovery/v2.0/keys',
+  features: [{ id: 'r-view', value: 'directory.view-entries', displayName: 'View entries' },
+    { id: 'r-tester', value: 'tester', displayName: 'Policy tester' }],
+  users: [{ name: 'acmeUserType (extension)', property: `${EXT}acmeUserType` },
+    { name: 'displayName', property: 'displayName' }, { name: 'surname', property: 'surname' }],
+  groups: [{ name: 'acmeAccountLevel (extension)', property: `${EXT}acmeAccountLevel` },
+    { name: 'displayName', property: 'displayName' }],
+};
+
 /**
  * An in-memory stand-in for the InsureDirectory API (backend/routes/directory-api.camel.yaml),
  * installed on a page with page.route. It keeps the backend's rules that the UI depends on:
@@ -43,6 +57,8 @@ export class MockApi {
   me: Me = { username: 'csr.one', name: 'Casey Rep', permissions: [...FULL_ACCESS] };
   /** Answer GET /api/me with 401 (the session has ended). */
   signedOut = false;
+  /** What /auth/logout names as the next stop (Entra's sign-out page); none with the token service. */
+  signOutUrl?: string;
   /** Make the next request to this path (method + path, e.g. "POST /api/query/run") fail. */
   failures = new Map<string, { status: number; error: string; message: string }>();
   readonly requests: SeenRequest[] = [];
@@ -70,7 +86,8 @@ export class MockApi {
     await page.route('**/api/**', (route, request) => this.handle(route, request));
     await page.route('**/auth/logout', (route, request) => {
       this.record(request);
-      return route.fulfill({ status: 204 });
+      return this.signOutUrl ? route.fulfill({ json: { signedOut: true, signOutUrl: this.signOutUrl } })
+        : route.fulfill({ status: 204 });
     });
     // Where the app sends the browser to sign in: a stand-in for the token service's login page.
     await page.route('**/auth/login**', (route) =>
@@ -377,6 +394,22 @@ export class MockApi {
 
   private query(r: SeenRequest, p: string[]): [number, unknown] {
     const action = `${r.method} ${p[0] ?? ''}`;
+    if (this.me.directory === 'entra') {
+      if (action === 'GET schema') return [200, GRAPH_SCHEMA];
+      if (action === 'POST saved') {
+        const b = r.body as { name: string; query: { kind: string } };
+        const s: SavedQuery = { id: this.nextId++, name: b.name, description: null, baseDn: 'entra',
+          scope: b.query.kind, filter: JSON.stringify(b.query), attributes: '', createdBy: this.me.username,
+          createdAt: '2026-12-01T12:00:00Z' };
+        this.saved.push(s);
+        return [201, s];
+      }
+      if (action === 'POST run') {
+        const result: QueryResult = { filter: '', count: 1, truncated: false, sizeLimit: 100, millis: 3,
+          entries: [{ dn: 'Jane Smith · tester', attributes: { appRole: ['tester'], [`${EXT}uid`]: ['jsmith'] } }] };
+        return [200, result];
+      }
+    }
     if (action === 'GET schema') {
       const schema: SchemaInfo = {
         baseDn: BASE,

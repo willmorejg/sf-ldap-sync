@@ -37,7 +37,7 @@
     post:
       - id: logout
         path: /logout
-        description: Ends the session
+        description: Ends the session; signOutUrl (Entra only) is where the browser goes to end the sign-in there too
         produces: application/json
         to: direct:auth-logout
 
@@ -183,7 +183,7 @@
     get:
       - id: querySchema
         path: /query/schema
-        description: "Attribute types and object classes, for the query builder"
+        description: "For the query builder: attribute types and object classes, or with Entra the features and property names"
         produces: application/json
         to: direct:querySchema
       - id: savedQueries
@@ -194,13 +194,13 @@
     post:
       - id: runQuery
         path: /query/run
-        description: "Run a search: {baseDn, scope, filter, attributes}"
+        description: "Run a search: {baseDn, scope, filter, attributes}, or with Entra a read-only Microsoft Graph request: {path, where, each, sizeLimit}"
         produces: application/json
         consumes: application/json
         to: direct:runQuery
       - id: saveQuery
         path: /query/saved
-        description: "Save a query: {name, description, baseDn, scope, filter, attributes}"
+        description: "Save a query: {name, description, baseDn, scope, filter, attributes}, or with Entra {name, query}"
         produces: application/json
         consumes: application/json
         to: direct:saveQuery

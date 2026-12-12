@@ -17,6 +17,7 @@ import static com.acmeinsurance.common.Constants.JSON_MESSAGE;
 import static com.acmeinsurance.common.Constants.MEDIA_TYPE_JSON;
 import static com.acmeinsurance.common.Constants.OIDC_AUTHORIZATION_ENDPOINT;
 import static com.acmeinsurance.common.Constants.OIDC_DISCOVERY;
+import static com.acmeinsurance.common.Constants.OIDC_END_SESSION_ENDPOINT;
 import static com.acmeinsurance.common.Constants.OIDC_ISSUER;
 import static com.acmeinsurance.common.Constants.OIDC_JWKS_URI;
 import static com.acmeinsurance.common.Constants.OIDC_TOKEN_ENDPOINT;
@@ -224,7 +225,8 @@ public final class FakeGraph implements AutoCloseable {
                 send(x, 200, json.createObjectNode().put(OIDC_ISSUER, issuer())
                         .put(OIDC_AUTHORIZATION_ENDPOINT, authority + "/oauth2/v2.0/authorize")
                         .put(OIDC_TOKEN_ENDPOINT, authority + "/oauth2/v2.0/token")
-                        .put(OIDC_JWKS_URI, authority + "/discovery/v2.0/keys"));
+                        .put(OIDC_JWKS_URI, authority + "/discovery/v2.0/keys")
+                        .put(OIDC_END_SESSION_ENDPOINT, authority + "/oauth2/v2.0/logout"));
                 return;
             }
             if (path.endsWith("/discovery/v2.0/keys")) {
@@ -270,6 +272,9 @@ public final class FakeGraph implements AutoCloseable {
             throws IOException {
         if (p.length == 1) {
             if ("POST".equals(method)) {
+                if (emailTaken(x, null, body)) {
+                    return;
+                }
                 final String id = UUID.randomUUID().toString();
                 body.put(GRAPH_ID, id).put("createdDateTime", Instant.now().toString());
                 if (store == users) {
@@ -295,6 +300,9 @@ public final class FakeGraph implements AutoCloseable {
             return;
         }
         if (p.length == 2) {
+            if ("PATCH".equals(method) && emailTaken(x, id, body)) {
+                return;
+            }
             if ("PATCH".equals(method) && lag.get() > 0) {
                 stale.put(id, o.deepCopy());
                 staleReads.put(id, lag.get());
@@ -303,6 +311,24 @@ public final class FakeGraph implements AutoCloseable {
         } else {
             related(x, method, id, p, q, body, path);
         }
+    }
+
+    /** Refuses, as Entra does, a sign-in address that another user has. */
+    private boolean emailTaken(final HttpExchange x, final String self, final ObjectNode body) throws IOException {
+        for (final JsonNode wanted : body.path("identities")) {
+            for (final ObjectNode u : users.values()) {
+                for (final JsonNode has : u.path("identities")) {
+                    if (!u.path(GRAPH_ID).asText().equals(self) && "emailAddress".equals(wanted.path("signInType")
+                            .asText()) && has.path("issuerAssignedId").asText().equalsIgnoreCase(wanted.path(
+                                    "issuerAssignedId").asText())) {
+                        error(x, 400, "Request_BadRequest",
+                                "Another object with the same value for property proxyAddresses already exists.");
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
     }
 
     /** Answers a read the way a lagging replica would; false when the read should go ahead. */
@@ -357,6 +383,10 @@ public final class FakeGraph implements AutoCloseable {
                 }
             });
             send(x, 200, page(of, q, path));
+        } else if ("transitiveMembers".equals(rel)) {
+            final List<ObjectNode> below = new ArrayList<>();
+            below(id, below);
+            send(x, 200, page(below, q, path));
         } else if ("members".equals(rel) && "GET".equals(method)) {
             send(x, 200, page(members.getOrDefault(id, Set.of()).stream().filter(groups::containsKey)
                     .map(groups::get).toList(), q, path));
@@ -381,6 +411,16 @@ public final class FakeGraph implements AutoCloseable {
             assignmentsOf(x, method, id, p, q, body, path);
         } else {
             error(x, 404, "Request_ResourceNotFound", path);
+        }
+    }
+
+    /** The groups below a group, however deep. */
+    private void below(final String id, final List<ObjectNode> out) {
+        for (final String m : members.getOrDefault(id, Set.of())) {
+            if (groups.containsKey(m)) {
+                out.add(groups.get(m));
+                below(m, out);
+            }
         }
     }
 

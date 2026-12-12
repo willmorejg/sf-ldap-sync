@@ -382,8 +382,23 @@ def user_flow(g, sign_in, app_ids):
                    {"@odata.type": "#microsoft.graph.authenticationConditionApplication", "appId": app_id})
 
 
+def admin_addresses(g):
+    """Every address the signed-in administrator is known by (a personal account's is inside its #EXT# name)."""
+    me = g.get("/me?$select=userPrincipalName,mail,otherMails,identities")
+    out = [me.get("mail") or ""] + (me.get("otherMails") or [])
+    out += [i.get("issuerAssignedId") or "" for i in me.get("identities") or []]
+    local, ext, _ = (me.get("userPrincipalName") or "").partition("#EXT#")
+    if ext:
+        out.append("@".join(local.rsplit("_", 1)))
+    return {a.lower() for a in out if "@" in a}
+
+
 def add_staff(g, api, ext_prefix, domain, email, name, dry_run):
     """An internal user with an email sign-in identity and the directory feature's roles."""
+    if email.lower() in admin_addresses(g):
+        sys.exit("stopped: that is the address of the administrator signed in here. A customer account with the same "
+                 "address can keep the administrator out of the tenant (a known issue of External ID). Use another, "
+                 "for example name+staff@... if your mailbox delivers tagged addresses.")
     uid = email.split("@")[0].lower()
     found = g.find("users", f"mail eq {quote(email)}")
     if found:
