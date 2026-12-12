@@ -117,10 +117,7 @@ final class EntraSalesforceRun implements SyncTarget.SalesforceRun {
         final Map<String, List<String>> values = new LinkedHashMap<>();
         values.put(ACME_SALESFORCE_ID, List.of(n.sfId()));
         values.put(ACME_SOURCE, List.of(SOURCE_SALESFORCE));
-        final List<String> company = company(n, null);
-        if (company != null) {
-            values.put(ACME_UNDERWRITING_COMPANY_DN, company);
-        }
+        company(n, null, values);
         accounts.create(n.level().label(), n.cn(), parentId, n.displayName(), values);
         count(COUNT_CREATED);
         return true;
@@ -159,10 +156,7 @@ final class EntraSalesforceRun implements SyncTarget.SalesforceRun {
         if (n.displayName() != null) {
             changes.put(DISPLAY_NAME, List.of(n.displayName()));
         }
-        final List<String> company = company(n, a.value(ACME_UNDERWRITING_COMPANY_DN));
-        if (company != null) {
-            changes.put(ACME_UNDERWRITING_COMPANY_DN, company);
-        }
+        company(n, a.value(ACME_UNDERWRITING_COMPANY_DN), changes);
         accounts.change(a, changes);
         count(COUNT_ADOPTED);
         return true;
@@ -198,10 +192,7 @@ final class EntraSalesforceRun implements SyncTarget.SalesforceRun {
         if (!name.equals(a.value(DISPLAY_NAME))) {
             changes.put(DISPLAY_NAME, List.of(name));
         }
-        final List<String> company = company(n, a.value(ACME_UNDERWRITING_COMPANY_DN));
-        if (company != null) {
-            changes.put(ACME_UNDERWRITING_COMPANY_DN, company);
-        }
+        company(n, a.value(ACME_UNDERWRITING_COMPANY_DN), changes);
         if (!changes.isEmpty()) {
             accounts.change(a, changes);
         }
@@ -210,25 +201,27 @@ final class EntraSalesforceRun implements SyncTarget.SalesforceRun {
     }
 
     /**
-     * The value that gives an agreement the underwriting company Salesforce names; an empty list removes it.
-     *
-     * @return null when nothing changes: not an agreement, not managed, already right, or a company that is not in
-     *         the directory (reported as an error; the current value stays)
+     * Adds the change that gives an agreement the underwriting company Salesforce names, or takes it away. Adds
+     * nothing when nothing changes: not an agreement, not managed, already right, or a company that is not in the
+     * directory (reported as an error; the current value stays).
      */
-    private List<String> company(final AccountNode n, final String have) {
+    private void company(final AccountNode n, final String have, final Map<String, List<String>> changes) {
         if (companies == null || n.level() != AccountLevel.AGREEMENT) {
-            return null;
+            return;
         }
         if (n.underwritingCompany() == null) {
-            return have == null ? null : List.of();
+            if (have != null) {
+                changes.put(ACME_UNDERWRITING_COMPANY_DN, List.of());
+            }
+            return;
         }
         final String want = companies.get(n.underwritingCompany().toLowerCase(Locale.ROOT));
         if (want == null) {
             r.error("agreement " + n.sfId() + " (" + n.cn() + "): underwriting company '" + n.underwritingCompany()
                     + "' is not in the directory");
-            return null;
+        } else if (!want.equals(have)) {
+            changes.put(ACME_UNDERWRITING_COMPANY_DN, List.of(want));
         }
-        return want.equals(have) ? null : List.of(want);
     }
 
     /** Deletes owned accounts whose Salesforce record is gone, children first; their grants go with them. */

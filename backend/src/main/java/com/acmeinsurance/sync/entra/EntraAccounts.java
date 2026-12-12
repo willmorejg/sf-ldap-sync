@@ -224,7 +224,7 @@ final class EntraAccounts {
     }
 
     private List<JsonNode> ofLevel(final String level) {
-        return objects.groups(tenant.ext(EXT_ACCOUNT_LEVEL) + EQ + GraphClient.literal(level), Integer.MAX_VALUE);
+        return objects.findGroups(tenant.ext(EXT_ACCOUNT_LEVEL) + EQ + GraphClient.literal(level), Integer.MAX_VALUE);
     }
 
     private void remember(final JsonNode g) {

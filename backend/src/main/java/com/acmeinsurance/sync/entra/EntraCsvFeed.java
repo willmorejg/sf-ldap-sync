@@ -120,7 +120,7 @@ final class EntraCsvFeed implements SyncTarget.PeopleFeed {
     private JsonNode find(final String filter) {
         final int attempts = notFound.contains(filter) ? 1 : FIND_ATTEMPTS;
         for (int attempt = 1; ; attempt++) {
-            final List<JsonNode> found = objects.groups(filter, 1);
+            final List<JsonNode> found = objects.findGroups(filter, 1);
             if (!found.isEmpty()) {
                 return found.getFirst();
             }

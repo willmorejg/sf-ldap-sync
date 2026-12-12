@@ -33,6 +33,11 @@ public record TestEntraConfig(FakeGraph graph) implements EntraConfig {
     }
 
     @Override
+    public String tokenPath() {
+        return "/oauth2/v2.0/token";
+    }
+
+    @Override
     public String authorityUrl() {
         return graph.base();
     }

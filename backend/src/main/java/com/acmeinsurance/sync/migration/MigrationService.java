@@ -43,7 +43,6 @@ import com.acmeinsurance.sync.SyncConfig;
 import com.acmeinsurance.sync.ldap.LdapDirectory;
 import com.acmeinsurance.sync.migration.MigrationChecks.EntraPerson;
 import com.acmeinsurance.sync.migration.MigrationChecks.LdapPerson;
-import com.fasterxml.jackson.databind.JsonNode;
 import com.unboundid.ldap.sdk.DN;
 import com.unboundid.ldap.sdk.Filter;
 import com.unboundid.ldap.sdk.LDAPException;
@@ -111,7 +110,7 @@ public class MigrationService {
             throw new ApiException(503, NOT_READABLE, "OpenLDAP cannot be read: " + e.getMessage());
         }
         final MigrationChecks checks = new MigrationChecks(people, checkEntra ? entraPeople() : List.of(),
-                checkEntra ? objects::upn : EntraObjects::nickname, f -> !checkEntra || hasRole(f));
+                checkEntra ? objects::signInName : EntraObjects::nickname, f -> !checkEntra || hasRole(f));
         final List<MigrationReport.Person> checked = people.stream().map(checks::check)
                 .sorted(Comparator.comparing((MigrationReport.Person p) -> p.problems().isEmpty())
                         .thenComparing(MigrationReport.Person::uid, String.CASE_INSENSITIVE_ORDER)).toList();
@@ -155,7 +154,7 @@ public class MigrationService {
     }
 
     private int groups(final String level) {
-        return objects.groups(tenant.ext(EXT_ACCOUNT_LEVEL) + EntraObjects.EQ + GraphClient.literal(level),
+        return objects.findGroups(tenant.ext(EXT_ACCOUNT_LEVEL) + EntraObjects.EQ + GraphClient.literal(level),
                 Integer.MAX_VALUE).size();
     }
 

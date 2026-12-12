@@ -32,7 +32,6 @@ import com.acmeinsurance.sync.core.FeatureRef;
 import com.acmeinsurance.sync.core.PersonSpec;
 import com.acmeinsurance.sync.core.SalesforceIds;
 import com.acmeinsurance.sync.core.SyncReport;
-import com.unboundid.ldap.sdk.DN;
 import com.unboundid.ldap.sdk.Filter;
 import com.unboundid.ldap.sdk.LDAPException;
 import com.unboundid.ldap.sdk.SearchResultEntry;

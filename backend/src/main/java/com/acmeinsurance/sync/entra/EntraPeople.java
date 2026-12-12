@@ -145,7 +145,7 @@ final class EntraPeople {
 
     /** Reads every user of this type, so a run over all of them does not search for each. */
     void readAll() {
-        objects.users(tenant.ext(ACME_USER_TYPE) + EQ + GraphClient.literal(p.userType()), Integer.MAX_VALUE)
+        objects.findUsers(tenant.ext(ACME_USER_TYPE) + EQ + GraphClient.literal(p.userType()), Integer.MAX_VALUE)
                 .forEach(this::remember);
         allRead = true;
     }
@@ -220,7 +220,7 @@ final class EntraPeople {
         if (known != null || allRead) {
             return known;
         }
-        return objects.users(tenant.ext(ACME_SALESFORCE_ID) + EQ + GraphClient.literal(sfId) + AND
+        return objects.findUsers(tenant.ext(ACME_SALESFORCE_ID) + EQ + GraphClient.literal(sfId) + AND
                 + tenant.ext(ACME_USER_TYPE) + EQ + GraphClient.literal(p.userType()), 1).stream()
                 .map(this::remember).findFirst().orElse(null);
     }
@@ -231,12 +231,12 @@ final class EntraPeople {
         if (known != null) {
             return known;
         }
-        final List<JsonNode> found = objects.users(tenant.ext(UID) + EQ + GraphClient.literal(uid), 1);
+        final List<JsonNode> found = objects.findUsers(tenant.ext(UID) + EQ + GraphClient.literal(uid), 1);
         if (!found.isEmpty()) {
             return remember(found.getFirst());
         }
-        final JsonNode byName = objects.getOrNull(USERS + "/" + GraphClient.encode(objects.upn(uid)) + "?" + SELECT
-                + objects.userSelect());
+        final JsonNode byName = objects.getOrNull(USERS + "/" + GraphClient.encode(objects.signInName(uid)) + "?"
+                + SELECT + objects.userSelect());
         return byName == null ? null : remember(byName);
     }
 
@@ -303,7 +303,7 @@ final class EntraPeople {
         final String id = writes.createUser(spec.uid(), objects.newUser(spec.uid(), p.userType(), p.source(), values),
                 mail);
         values.values().removeIf(List::isEmpty);
-        final Person x = new Person(id, objects.upn(spec.uid()), values);
+        final Person x = new Person(id, objects.signInName(spec.uid()), values);
         x.grants = new LinkedHashMap<>();
         x.roles = Map.of();
         remember(x);
@@ -323,7 +323,7 @@ final class EntraPeople {
         boolean changed = false;
         if (!spec.uid().equals(x.value(UID))) {
             changes.put(UID, List.of(spec.uid()));
-            patch.put(UPN, objects.upn(spec.uid()));
+            patch.put(UPN, objects.signInName(spec.uid()));
             patch.put(MAIL_NICKNAME, EntraObjects.nickname(spec.uid()));
             write(x, changes, patch);
             count(COUNT_RENAMED);

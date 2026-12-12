@@ -136,7 +136,7 @@ public class EntraTokens {
             return http.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
         } catch (final IOException e) {
             throw new ApiException(503, SIGN_IN_FAILED, "Entra could not be reached: " + e.getMessage());
-        } catch (final InterruptedException e) {
+        } catch (final InterruptedException _) {
             Thread.currentThread().interrupt();
             throw new ApiException(503, SIGN_IN_FAILED, "interrupted while calling Entra");
         }

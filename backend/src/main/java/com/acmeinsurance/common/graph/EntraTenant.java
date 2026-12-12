@@ -50,9 +50,13 @@ public class EntraTenant {
                 String description) {
     }
 
+    /** Graph's names, the same on users, groups and app roles. */
+    private static final String DISPLAY_NAME_PROPERTY = "displayName";
+    private static final String DESCRIPTION_PROPERTY = "description";
+
     /** LDAP attribute to Graph user property; telephoneNumber is businessPhones, a list. */
     public static final Map<String, String> USER_PROPERTIES = Map.ofEntries(
-            Map.entry(GIVEN_NAME, "givenName"), Map.entry(SN, "surname"), Map.entry(CN, "displayName"),
+            Map.entry(GIVEN_NAME, "givenName"), Map.entry(SN, "surname"), Map.entry(CN, DISPLAY_NAME_PROPERTY),
             Map.entry(MAIL, "mail"), Map.entry(MOBILE, "mobilePhone"), Map.entry(STREET, "streetAddress"),
             Map.entry(L, "city"), Map.entry(ST, "state"), Map.entry(POSTAL_CODE, "postalCode"),
             Map.entry(TITLE, "jobTitle"), Map.entry(EMPLOYEE_NUMBER, "employeeId"),
@@ -61,14 +65,12 @@ public class EntraTenant {
     public static final List<String> USER_EXTENSIONS = List.of(UID, DISPLAY_NAME, ACME_ADDRESS_LINE2,
             ACME_POLICY_NUMBER, ACME_SALESFORCE_ID, ACME_SOURCE, ACME_USER_TYPE, ACME_DEACTIVATED);
     public static final Map<String, String> GROUP_PROPERTIES =
-            Map.of(DISPLAY_NAME, "displayName", DESCRIPTION, "description");
+            Map.of(DISPLAY_NAME, DISPLAY_NAME_PROPERTY, DESCRIPTION, DESCRIPTION_PROPERTY);
     public static final List<String> GROUP_EXTENSIONS =
             List.of(CN, EXT_ACCOUNT_LEVEL, ACME_SALESFORCE_ID, ACME_SOURCE, ACME_UNDERWRITING_COMPANY_DN);
 
     private static final String PERMISSION_SEPARATOR = ".";
     private static final String IS_ENABLED = "isEnabled";
-    private static final String ROLE_DISPLAY_NAME = "displayName";
-    private static final String ROLE_DESCRIPTION = "description";
 
     private final GraphClient graph;
     private final EntraConfig entra;
@@ -137,7 +139,7 @@ public class EntraTenant {
         final String value = r.path(GRAPH_VALUE).asText();
         final int dot = value.indexOf(PERMISSION_SEPARATOR);
         return new Role(r.path(GRAPH_ID).asText(), value, dot < 0 ? value : value.substring(0, dot),
-                dot < 0 ? null : value.substring(dot + 1), r.path(ROLE_DISPLAY_NAME).asText(null),
-                r.path(ROLE_DESCRIPTION).asText(null));
+                dot < 0 ? null : value.substring(dot + 1), r.path(DISPLAY_NAME_PROPERTY).asText(null),
+                r.path(DESCRIPTION_PROPERTY).asText(null));
     }
 }

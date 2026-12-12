@@ -24,7 +24,6 @@ import static com.acmeinsurance.sync.core.SyncReport.COUNT_RENAMED;
 import static com.acmeinsurance.sync.core.SyncReport.COUNT_SKIPPED_INACTIVE;
 import static com.acmeinsurance.sync.core.SyncReport.COUNT_UNCHANGED;
 import static com.acmeinsurance.sync.core.SyncReport.COUNT_UPDATED;
-import static com.acmeinsurance.sync.core.SyncReport.key;
 
 import java.time.Instant;
 import java.time.ZoneOffset;

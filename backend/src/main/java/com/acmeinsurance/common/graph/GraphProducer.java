@@ -10,14 +10,12 @@ import jakarta.inject.Singleton;
 @ApplicationScoped
 public class GraphProducer {
 
-    private static final String TOKEN_PATH = "/oauth2/v2.0/token";
-
     @Produces
     // @Singleton, not @ApplicationScoped: GraphClient is final, so it has no client proxy, and it is made only
     // when the Entra store first needs it.
     @Singleton
     GraphClient graph(final EntraConfig cfg, final ObjectMapper json) {
-        final String tokenUrl = cfg.tenantId().map(t -> cfg.authorityUrl() + "/" + t + TOKEN_PATH).orElse(null);
+        final String tokenUrl = cfg.tenantId().map(t -> cfg.authorityUrl() + "/" + t + cfg.tokenPath()).orElse(null);
         return new GraphClient(new GraphClient.Settings(tokenUrl, cfg.graphUrl(), cfg.graphScope(),
                 cfg.clientId().orElse(null), cfg.clientSecret().orElse(null)), json);
     }

@@ -7,8 +7,10 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
@@ -34,6 +36,8 @@ class SyncRunsTest {
     private AuditLog audit;
     /** Salesforce answers once this is opened. */
     private final CountDownLatch salesforce = new CountDownLatch(1);
+    /** The thread the run is on, known once it asks Salesforce for something. */
+    private final CompletableFuture<Thread> worker = new CompletableFuture<>();
 
     @BeforeEach
     void setUp() {
@@ -51,6 +55,7 @@ class SyncRunsTest {
         final SyncConfig cfg = EntraSyncFixture.config(Map.of("sync.salesforce.enabled", enabled,
                 "sync.accounts.record-types.Agency", "agency"));
         final SalesforceReader slow = soql -> {
+            worker.complete(Thread.currentThread());
             try {
                 assertTrue(salesforce.await(10, TimeUnit.SECONDS));
             } catch (final InterruptedException e) {
@@ -76,9 +81,7 @@ class SyncRunsTest {
         assertEquals(1, audited());
 
         salesforce.countDown();
-        for (int i = 0; i < 200 && runs.status().running(); i++) {
-            Thread.sleep(25);
-        }
+        assertTrue(worker.get(10, TimeUnit.SECONDS).join(Duration.ofSeconds(10)));
         assertFalse(runs.status().running());
         assertEquals("salesforce", runs.status().last().get("sync"));
     }

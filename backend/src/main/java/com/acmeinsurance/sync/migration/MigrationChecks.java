@@ -31,7 +31,7 @@ final class MigrationChecks {
     static final String SEVERAL_EMAILS = "several-emails";
     static final String UNKNOWN_FEATURE = "unknown-feature";
 
-    private static final Pattern EMAIL = Pattern.compile("[^\\s@]+@[^\\s@.]+(\\.[^\\s@.]+)+");
+    private static final Pattern EMAIL = Pattern.compile("[^\\s@]++@[^\\s@.]++(?:\\.[^\\s@.]++)++");
     /** Names nobody can own (RFC 2606 and 6761) and names of local networks: no mail arrives there. */
     private static final Pattern NO_MAIL_DOMAIN = Pattern.compile(
             "(.*\\.)?(example(\\.(com|net|org))?|test|invalid|localhost|localdomain|local)");

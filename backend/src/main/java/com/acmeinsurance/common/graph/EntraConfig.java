@@ -30,9 +30,13 @@ public interface EntraConfig {
      */
     Optional<String> apiAppId();
 
-    /** Where tokens come from; the tenant ID and /oauth2/v2.0/token are appended. */
+    /** Where tokens come from; the tenant ID and {@link #tokenPath} are appended. */
     @WithDefault("https://login.microsoftonline.com")
     String authorityUrl();
+
+    /** The token endpoint's path below the tenant. */
+    @WithDefault("/oauth2/v2.0/token")
+    String tokenPath();
 
     /**
      * Where people sign in (step 3): the External ID authority, https://{subdomain}.ciamlogin.com/{tenant ID}.

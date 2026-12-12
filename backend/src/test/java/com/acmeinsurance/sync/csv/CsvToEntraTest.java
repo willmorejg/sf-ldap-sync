@@ -149,7 +149,7 @@ class CsvToEntraTest {
     }
 
     @Test
-    void aBadReferenceFailsTheRowAndMakesNobody() throws Exception {
+    void aBadReferenceFailsTheRowAndMakesNobody() {
         assertTrue(refused("internal/s.csv", "uid,sn,features", "a1,Bad,nope").contains("no such feature"));
         assertTrue(refused("internal/s.csv", "uid,sn,accounts", "a2,Bad,client:999").contains("not in the directory"));
         assertTrue(refused("internal/s.csv", "uid,sn,accounts", "a3,Bad,sf:001000000000001")

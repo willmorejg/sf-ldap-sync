@@ -109,11 +109,11 @@ public class EntraObjects {
 
     // ---- reading ----------------------------------------------------------------
 
-    public List<JsonNode> users(final String filter, final int max) {
+    public List<JsonNode> findUsers(final String filter, final int max) {
         return graph.list(USERS + FILTER + GraphClient.encode(filter) + "&" + SELECT + userSelect() + TOP, max);
     }
 
-    public List<JsonNode> groups(final String filter, final int max) {
+    public List<JsonNode> findGroups(final String filter, final int max) {
         return graph.list(GROUPS + FILTER + GraphClient.encode(filter) + "&" + SELECT + groupSelect() + TOP, max);
     }
 
@@ -243,7 +243,7 @@ public class EntraObjects {
         final Map<String, Object> u = new LinkedHashMap<>();
         u.put(GRAPH_ACCOUNT_ENABLED, true);
         u.put(MAIL_NICKNAME, nickname(uid));
-        u.put(UPN, upn(uid));
+        u.put(UPN, signInName(uid));
         // Graph wants a password; nobody knows or needs this one: people sign in with an emailed code.
         u.put(PASSWORD_PROFILE, Map.of(PASSWORD, unknownPassword(), FORCE_CHANGE, true));
         final List<String> mail = values.getOrDefault(MAIL, List.of());
@@ -265,13 +265,13 @@ public class EntraObjects {
                 return;
             }
             if (USER_PROPERTIES.containsKey(attr)) {
-                u.put(USER_PROPERTIES.get(attr), vals.isEmpty() ? null : vals.getFirst());
+                u.put(USER_PROPERTIES.get(attr), firstOrNull(vals));
             } else if (TELEPHONE_NUMBER.equals(attr)) {
-                u.put(BUSINESS_PHONES, vals.isEmpty() ? List.of() : List.of(vals.getFirst()));
+                u.put(BUSINESS_PHONES, vals.stream().limit(1).toList());
             } else if (ACME_POLICY_NUMBER.equals(attr)) {
                 u.put(tenant.ext(attr), vals.isEmpty() ? null : vals);
             } else if (USER_EXTENSIONS.contains(attr)) {
-                u.put(tenant.ext(attr), vals.isEmpty() ? null : vals.getFirst());
+                u.put(tenant.ext(attr), firstOrNull(vals));
             }
         });
     }
@@ -290,7 +290,7 @@ public class EntraObjects {
         return g;
     }
 
-    public String upn(final String uid) {
+    public String signInName(final String uid) {
         return nickname(uid) + "@" + domain();
     }
 
@@ -306,7 +306,7 @@ public class EntraObjects {
      * The person's identities with their sign-in address changed. The mail property is only contact information:
      * Entra's sign-in page looks for the emailAddress identity, which must be unique in the tenant.
      */
-    public List<Object> identities(final String userId, final String mail) {
+    public List<Object> identitiesWith(final String userId, final String mail) {
         if (mail == null) {
             throw ApiException.badRequest("Email cannot be empty: it is the address they sign in with");
         }
@@ -418,7 +418,7 @@ public class EntraObjects {
                 final JsonNode made = refer(() -> graph.post(USERS + "/" + userId + APP_ROLE_ASSIGNMENTS,
                         Map.of(GRAPH_PRINCIPAL_ID, userId, GRAPH_RESOURCE_ID, tenant.apiServicePrincipal(),
                                 GRAPH_APP_ROLE_ID, roleId)));
-                now.put(roleId, text(made, GRAPH_ID));
+                now.put(roleId, made == null ? null : text(made, GRAPH_ID));
             }
         }
         had.forEach((roleId, assignmentId) -> {
@@ -501,8 +501,12 @@ public class EntraObjects {
 
     /** A field's text, or null when it is missing or null. */
     public static String text(final JsonNode n, final String field) {
-        final JsonNode v = n == null ? null : n.get(field);
+        final JsonNode v = n.get(field);
         return v == null || v.isNull() ? null : v.asText();
+    }
+
+    private static String firstOrNull(final List<String> values) {
+        return values.isEmpty() ? null : values.getFirst();
     }
 
     private static List<String> strings(final JsonNode n) {

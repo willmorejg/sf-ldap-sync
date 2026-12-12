@@ -136,6 +136,7 @@ public class EntraEntryStore implements EntryStore {
     private static final String FEATURE_ID_PREFIX = "feature:";
     private static final Pattern OBJECT_ID = Pattern.compile("[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}");
     private static final String PATH_SEPARATOR = " / ";
+    private static final String NO_SUCH = "no such ";
 
     private static final String CREATED_DATE_TIME = "createdDateTime";
     private static final String PASSWORD_CHANGED = "lastPasswordChangeDateTime";
@@ -144,6 +145,10 @@ public class EntraEntryStore implements EntryStore {
     private record Loaded(KindDef kind, String id, JsonNode node, Map<String, List<String>> attrs,
                           Map<String, String> labels, String parentId, String parentLabel, String label, String dn,
                           Map<String, String> assignments) {
+    }
+
+    /** @param dn the name in the audit log: the sign-in name, or the path of an account */
+    private record Created(String id, String dn) {
     }
 
     private final GraphClient graph;
@@ -227,46 +232,49 @@ public class EntraEntryStore implements EntryStore {
         refuseRoles(k);
         final Map<String, List<String>> values = EntryRules.values(k, body, EntraEntryStore::isReference);
         EntryRules.requireFields(k, values);
-        final String id;
-        final String dn;
-        if (k.person()) {
-            if (values.getOrDefault(CN, List.of()).isEmpty()) {
-                values.put(CN, List.of(fullName(values.get(GIVEN_NAME), values.get(SN))));
-            }
-            final String uid = single(values.get(UID), UID);
-            if (!objects.users(ext(UID) + EQ + GraphClient.literal(uid), 1).isEmpty()) {
-                throw ApiException.conflict("The user name " + uid + " is taken");
-            }
-            final JsonNode created = EntraObjects.writeUser(() -> graph.post(USERS,
-                    objects.newUser(uid, k.userType(), SOURCE_MANUAL, values)), first(values, MAIL));
-            id = created.path(GRAPH_ID).asText();
-            dn = created.path(UPN).asText(objects.upn(uid));
-            grant(id, List.of(), values.getOrDefault(ACME_ACCOUNT_DN, List.of()));
-            assign(id, Map.of(), values.getOrDefault(ACME_FEATURE_DN, List.of()));
-        } else {
-            final String cn = single(values.get(CN), CN);
-            final String parentId = body == null ? null : (String) body.get(JSON_PARENT_ID);
-            final Loaded parent = k.parentKind() == null ? null : parent(k, parentId);
-            if (taken(k, cn, parent)) {
-                throw ApiException.conflict(k.label() + " " + cn + " already exists"
-                        + (parent == null ? "" : " under " + parent.label()));
-            }
-            final JsonNode created = graph.post(GROUPS, newGroup(k, cn, values));
-            id = created.path(GRAPH_ID).asText();
-            if (parent != null) {
-                try {
-                    objects.addMember(parent.id(), id);
-                } catch (final GraphException e) {
-                    // Without its parent the group is not an agreement or book of anything: take it back.
-                    graph.delete(GROUPS + "/" + id);
-                    throw e;
-                }
-            }
-            dn = parent == null ? cn : parent.label() + PATH_SEPARATOR + cn;
-        }
-        audit.log(actor(session), ACTION_CREATE, k.id(), dn, "attributes: " + String.join(", ",
+        final Created made = k.person() ? createPerson(k, values) : createGroup(k, values, body);
+        audit.log(actor(session), ACTION_CREATE, k.id(), made.dn(), "attributes: " + String.join(", ",
                 values.entrySet().stream().filter(x -> !x.getValue().isEmpty()).map(Map.Entry::getKey).toList()));
-        return view(settled(k, id, e -> reflects(e, values)));
+        return view(settled(k, made.id(), e -> reflects(e, values)));
+    }
+
+    private Created createPerson(final KindDef k, final Map<String, List<String>> values) {
+        if (values.getOrDefault(CN, List.of()).isEmpty()) {
+            values.put(CN, List.of(fullName(values.get(GIVEN_NAME), values.get(SN))));
+        }
+        final String uid = single(values.get(UID), UID);
+        if (!objects.findUsers(ext(UID) + EQ + GraphClient.literal(uid), 1).isEmpty()) {
+            throw ApiException.conflict("The user name " + uid + " is taken");
+        }
+        final JsonNode created = EntraObjects.writeUser(() -> graph.post(USERS,
+                objects.newUser(uid, k.userType(), SOURCE_MANUAL, values)), first(values, MAIL));
+        final String id = created.path(GRAPH_ID).asText();
+        grant(id, List.of(), values.getOrDefault(ACME_ACCOUNT_DN, List.of()));
+        assign(id, Map.of(), values.getOrDefault(ACME_FEATURE_DN, List.of()));
+        return new Created(id, created.path(UPN).asText(objects.signInName(uid)));
+    }
+
+    private Created createGroup(final KindDef k, final Map<String, List<String>> values,
+                                final Map<String, Object> body) {
+        final String cn = single(values.get(CN), CN);
+        final String parentId = body == null ? null : (String) body.get(JSON_PARENT_ID);
+        final Loaded parent = k.parentKind() == null ? null : parent(k, parentId);
+        if (taken(k, cn, parent)) {
+            throw ApiException.conflict(k.label() + " " + cn + " already exists"
+                    + (parent == null ? "" : " under " + parent.label()));
+        }
+        final String id = graph.post(GROUPS, newGroup(k, cn, values)).path(GRAPH_ID).asText();
+        if (parent == null) {
+            return new Created(id, cn);
+        }
+        try {
+            objects.addMember(parent.id(), id);
+        } catch (final GraphException e) {
+            // Without its parent the group is not an agreement or book of anything: take it back.
+            graph.delete(GROUPS + "/" + id);
+            throw e;
+        }
+        return new Created(id, parent.label() + PATH_SEPARATOR + cn);
     }
 
     @Override
@@ -394,7 +402,7 @@ public class EntraEntryStore implements EntryStore {
     private List<Loaded> find(final KindDef k, final String q, final String parentId) {
         final List<Loaded> all;
         if (k.person()) {
-            all = objects.users(ext(ACME_USER_TYPE) + EQ + GraphClient.literal(k.userType()), SCAN_LIMIT).stream()
+            all = objects.findUsers(ext(ACME_USER_TYPE) + EQ + GraphClient.literal(k.userType()), SCAN_LIMIT).stream()
                     .map(u -> person(k, u)).toList();
         } else if (GROUP_KINDS.contains(k.id())) {
             all = accountsOf(k, parentId);
@@ -412,11 +420,11 @@ public class EntraEntryStore implements EntryStore {
     private List<Loaded> accountsOf(final KindDef k, final String parentId) {
         final List<JsonNode> nodes;
         if (k.parentKind() == null) {
-            nodes = objects.groups(ext(EXT_ACCOUNT_LEVEL) + EQ + GraphClient.literal(k.id()), SCAN_LIMIT);
+            nodes = objects.findGroups(ext(EXT_ACCOUNT_LEVEL) + EQ + GraphClient.literal(k.id()), SCAN_LIMIT);
         } else {
             if (parentId == null || parentId.isBlank()) {
-                return objects.groups(ext(EXT_ACCOUNT_LEVEL) + EQ + GraphClient.literal(k.id()), SCAN_LIMIT).stream()
-                        .map(g -> group(k, g, null)).toList();
+                return objects.findGroups(ext(EXT_ACCOUNT_LEVEL) + EQ + GraphClient.literal(k.id()), SCAN_LIMIT)
+                        .stream().map(g -> group(k, g, null)).toList();
             }
             final Loaded parent = parent(k, parentId);
             nodes = objects.related(GROUPS + "/" + parent.id() + MEMBER_GROUPS + "?" + SELECT + objects.groupSelect())
@@ -427,7 +435,7 @@ public class EntraEntryStore implements EntryStore {
     }
 
     private Loaded load(final KindDef k, final String id) {
-        final String noSuch = "no such " + k.label().toLowerCase(Locale.ROOT);
+        final String noSuch = NO_SUCH + k.label().toLowerCase(Locale.ROOT);
         if (KIND_FEATURE.equals(k.id()) || KIND_PERMISSION.equals(k.id())) {
             return roleEntries(k, null).stream().filter(e -> e.id().equals(id)).findFirst()
                     .orElseThrow(() -> ApiException.notFound(noSuch));
@@ -476,7 +484,7 @@ public class EntraEntryStore implements EntryStore {
                 if (e.status() != 404) {
                     throw e;
                 }
-                missing = ApiException.notFound("no such " + k.label().toLowerCase(Locale.ROOT));
+                missing = ApiException.notFound(NO_SUCH + k.label().toLowerCase(Locale.ROOT));
             }
             EntraObjects.pause(attempt);
         }
@@ -511,7 +519,7 @@ public class EntraEntryStore implements EntryStore {
         try {
             return settled(pk, parentId, x -> true);
         } catch (final ApiException _) {
-            throw ApiException.notFound("no such " + pk.label().toLowerCase(Locale.ROOT));
+            throw ApiException.notFound(NO_SUCH + pk.label().toLowerCase(Locale.ROOT));
         }
     }
 
@@ -603,7 +611,7 @@ public class EntraEntryStore implements EntryStore {
     /** Whether the number is in use, as in LDAP: among the parent's groups, or among top-level groups of the kind. */
     private boolean taken(final KindDef k, final String cn, final Loaded parent) {
         if (parent == null) {
-            return !objects.groups(ext(EXT_ACCOUNT_LEVEL) + EQ + GraphClient.literal(k.id()) + AND + ext(CN) + EQ
+            return !objects.findGroups(ext(EXT_ACCOUNT_LEVEL) + EQ + GraphClient.literal(k.id()) + AND + ext(CN) + EQ
                     + GraphClient.literal(cn), 1).isEmpty();
         }
         return objects.related(GROUPS + "/" + parent.id() + MEMBER_GROUPS + "?" + SELECT + objects.groupSelect())
@@ -614,24 +622,33 @@ public class EntraEntryStore implements EntryStore {
     // ---- changes --------------------------------------------------------------------
 
     private void apply(final Loaded e, final Map<String, List<String>> changes) {
-        final Map<String, Object> patch = new LinkedHashMap<>();
         if (e.kind().person()) {
-            objects.userFields(patch, changes, true);
-            if (objects.emailSignIn() && changes.containsKey(MAIL)) {
-                patch.put(IDENTITIES, objects.identities(e.id(), first(changes, MAIL)));
-            }
-            // First, so that an address someone else has refuses the whole change.
-            if (!patch.isEmpty()) {
-                EntraObjects.writeUser(() -> graph.patch(USERS + "/" + e.id(), patch), first(changes, MAIL));
-            }
-            if (changes.containsKey(ACME_ACCOUNT_DN)) {
-                grant(e.id(), e.attrs().getOrDefault(ACME_ACCOUNT_DN, List.of()), changes.get(ACME_ACCOUNT_DN));
-            }
-            if (changes.containsKey(ACME_FEATURE_DN)) {
-                assign(e.id(), e.assignments(), changes.get(ACME_FEATURE_DN));
-            }
-            return;
+            applyToPerson(e, changes);
+        } else {
+            applyToGroup(e, changes);
         }
+    }
+
+    private void applyToPerson(final Loaded e, final Map<String, List<String>> changes) {
+        final Map<String, Object> patch = new LinkedHashMap<>();
+        objects.userFields(patch, changes, true);
+        if (objects.emailSignIn() && changes.containsKey(MAIL)) {
+            patch.put(IDENTITIES, objects.identitiesWith(e.id(), first(changes, MAIL)));
+        }
+        // First, so that an address someone else has refuses the whole change.
+        if (!patch.isEmpty()) {
+            EntraObjects.writeUser(() -> graph.patch(USERS + "/" + e.id(), patch), first(changes, MAIL));
+        }
+        if (changes.containsKey(ACME_ACCOUNT_DN)) {
+            grant(e.id(), e.attrs().getOrDefault(ACME_ACCOUNT_DN, List.of()), changes.get(ACME_ACCOUNT_DN));
+        }
+        if (changes.containsKey(ACME_FEATURE_DN)) {
+            assign(e.id(), e.assignments(), changes.get(ACME_FEATURE_DN));
+        }
+    }
+
+    private void applyToGroup(final Loaded e, final Map<String, List<String>> changes) {
+        final Map<String, Object> patch = new LinkedHashMap<>();
         changes.forEach((attr, vals) -> {
             final String v = vals.isEmpty() ? null : vals.getFirst();
             if (DISPLAY_NAME.equals(attr)) {

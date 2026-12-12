@@ -229,18 +229,7 @@ public class EntraQueryService {
         }
         if (q >= 0) {
             for (final String option : given.substring(q + 1).split("&")) {
-                final int eq = option.indexOf('=');
-                final String name = eq < 0 ? option : option.substring(0, eq);
-                final String value;
-                try {
-                    value = eq < 0 ? "" : URLDecoder.decode(option.substring(eq + 1), StandardCharsets.UTF_8);
-                } catch (final IllegalArgumentException _) {
-                    throw ApiException.badRequest("badly encoded value for " + name);
-                }
-                final Pattern allowed = OPTIONS.get(name);
-                if (allowed == null || !allowed.matcher(value).matches() || options.put(name, value) != null) {
-                    throw ApiException.badRequest("not allowed here: " + name);
-                }
+                addOption(option, options);
             }
         }
         final StringBuilder out = new StringBuilder(path);
@@ -249,18 +238,28 @@ public class EntraQueryService {
         return out.toString();
     }
 
+    private static void addOption(final String option, final Map<String, String> options) {
+        final int eq = option.indexOf('=');
+        final String name = eq < 0 ? option : option.substring(0, eq);
+        final String value;
+        try {
+            value = eq < 0 ? "" : URLDecoder.decode(option.substring(eq + 1), StandardCharsets.UTF_8);
+        } catch (final IllegalArgumentException _) {
+            throw ApiException.badRequest("badly encoded value for " + name);
+        }
+        final Pattern allowed = OPTIONS.get(name);
+        if (allowed == null || !allowed.matcher(value).matches() || options.put(name, value) != null) {
+            throw ApiException.badRequest("not allowed here: " + name);
+        }
+    }
+
     // ---- results ----------------------------------------------------------------
 
     /** A Graph object as the results list shows it: a title and its properties as lists of text. */
     private Map<String, Object> entry(final JsonNode node) {
         final Map<String, List<String>> attrs = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
         node.properties().forEach(p -> {
-            final List<String> values = new ArrayList<>();
-            (p.getValue().isArray() ? p.getValue() : List.of(p.getValue())).forEach(v -> {
-                if (!v.isNull()) {
-                    values.add(v.isValueNode() ? v.asText() : v.toString());
-                }
-            });
+            final List<String> values = values(p.getValue());
             if (!values.isEmpty() && !p.getKey().startsWith(ODATA)) {
                 attrs.put(p.getKey(), values);
             }
@@ -279,6 +278,16 @@ public class EntraQueryService {
         final Map<String, Object> out = new LinkedHashMap<>();
         out.put(JSON_DN, title);
         out.put(JSON_ATTRIBUTES, attrs);
+        return out;
+    }
+
+    private static List<String> values(final JsonNode property) {
+        final List<String> out = new ArrayList<>();
+        (property.isArray() ? property : List.of(property)).forEach(v -> {
+            if (!v.isNull()) {
+                out.add(v.isValueNode() ? v.asText() : v.toString());
+            }
+        });
         return out;
     }
 }

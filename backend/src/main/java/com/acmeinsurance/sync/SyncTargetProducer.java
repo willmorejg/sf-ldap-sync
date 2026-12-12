@@ -14,6 +14,8 @@ import jakarta.inject.Singleton;
 public class SyncTargetProducer {
 
     @Produces
+    // @Singleton, not @ApplicationScoped: the target chosen at startup never changes, so a client proxy would add
+    // nothing.
     @Singleton
     SyncTarget target(final DirectoryConfig cfg, final Instance<LdapSyncTarget> ldap,
                       final Instance<EntraSyncTarget> entra) {

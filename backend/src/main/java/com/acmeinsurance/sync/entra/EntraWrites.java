@@ -56,7 +56,7 @@ final class EntraWrites {
 
     /** The identities a user has, with this sign-in address; nothing for a user a dry run made up. */
     List<Object> identities(final String id, final String mail) {
-        return id.startsWith(DRY_ID) ? List.of() : objects.identities(id, mail);
+        return id.startsWith(DRY_ID) ? List.of() : objects.identitiesWith(id, mail);
     }
 
     /** @return the new group's ID */
