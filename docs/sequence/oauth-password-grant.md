@@ -1,5 +1,9 @@
 # OAuth: password grant
 
+> **OpenLDAP only** (`DIRECTORY=ldap`). On Microsoft Entra ID, Entra signs people in and issues the tokens:
+> [entra-sign-in.md](entra-sign-in.md). This flow goes away with OpenLDAP; Entra has no counterpart here, because
+> people have no passwords.
+
 For trusted server-side applications only: the password grant needs a
 **confidential** client (an `acmeOAuthClient` with a `userPassword`). The client
 authenticates with HTTP Basic (`client_secret_basic`) or form parameters

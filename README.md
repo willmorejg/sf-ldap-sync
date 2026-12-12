@@ -1,4 +1,4 @@
-# Acme Insurance LDAP sync and token service
+# Acme Insurance directory: sync, InsureDirectory and sign-in
 
 <center><sm><b>SonarQube:</b></sm></center>
 
@@ -8,26 +8,44 @@
 [![Reliability Rating](https://sonarcloud.io/api/project_badges/measure?project=willmorejg_sf-ldap-sync&metric=reliability_rating)](https://sonarcloud.io/summary/overall?id=willmorejg_sf-ldap-sync)
 [![Security Rating](https://sonarcloud.io/api/project_badges/measure?project=willmorejg_sf-ldap-sync&metric=security_rating)](https://sonarcloud.io/summary/overall?id=willmorejg_sf-ldap-sync)
 
-Keeps the Acme Insurance OpenLDAP directory in step with its sources, and issues
-OAuth 2.0 JWT access tokens from it:
+Keeps the Acme Insurance directory in step with its sources, gives staff a web app to maintain it, and signs people in
+to applications with their features and policies in an OAuth 2.0 access token.
 
-| Directory branch | Source | How |
+**The directory is Microsoft Entra ID.** It replaces OpenLDAP, which is still in this project: `DIRECTORY` in `.env`
+picks one of the two, and everything below follows it.
+
+| | `DIRECTORY=entra` | `DIRECTORY=ldap` |
 |---|---|---|
-| `ou=agencies,ou=accounts` (agency > agreement > book tree) | Salesforce Account record types | Camel route, nightly and on change |
-| `ou=agents,ou=people` (brokers and agents) | Salesforce User | Camel route, nightly and on change |
-| `ou=internal`, `ou=members`, `ou=other` | Not in Salesforce | CSV drop folder for now |
-| `ou=clients,ou=accounts` | Internal client IDs | By hand (phpLDAPadmin / ldapadd) |
+| Role | The directory we are moving to | The former directory, kept until the move is finished |
+| Where people, accounts and features live | A Microsoft Entra External ID tenant, reached through Microsoft Graph | The `openldap` container |
+| Who signs people in | Entra: a one-time code sent to their email address | This project's token service: user name and password |
+| Who issues access tokens | Entra | The token service |
+| By-hand administration | InsureDirectory, Entra admin center | InsureDirectory, phpLDAPadmin |
+
+Still to do: copying the people and accounts in OpenLDAP to Entra, then retiring OpenLDAP, phpLDAPadmin and the token
+service. Until then **`ldap` is still the default when `DIRECTORY` is not set**, and the `openldap` container must run
+in both modes (the backend waits for it). Setup, mapping and status: [docs/entra.md](docs/entra.md).
+
+| What | In Entra | In OpenLDAP | Source | How |
+|---|---|---|---|---|
+| Agency > agreement > book tree | Nested security groups | `ou=agencies,ou=accounts` | Salesforce Account record types | Camel route, nightly and on change |
+| Brokers and agents | Users, `acmeUserType` agent | `ou=agents,ou=people` | Salesforce User | Camel route, nightly and on change |
+| Internal users, members, others | Users, by `acmeUserType` | `ou=internal`, `ou=members`, `ou=other` | Not in Salesforce | CSV drop folder for now |
+| Clients (internal client IDs) | Security groups | `ou=clients,ou=accounts` | By hand | InsureDirectory |
+| Features and permissions | App roles | `ou=features` | By hand | Entra: `entra/tenant.json`. OpenLDAP: InsureDirectory |
 
 It is a Podman Compose project with two containers:
 
-- **openldap**: OpenLDAP 2.6 built from the Nov 2026 schema design, plus small sync and auth add-ons. The same container serves phpLDAPadmin (nginx + php-fpm) at http://localhost:8090/.
-- **backend**: one Camel Quarkus app on http://localhost:8080/ with three parts, each binding to the directory as its
-  own service account:
-  - the **sync** (svc-sync). Its YAML routes decide *when* a sync runs; Java code decides *what* to write.
-  - the **token service** (svc-auth), an OAuth 2.0 authorization server. It checks passwords against the directory and
-    puts a user's features and accounts in the JWT (see [Token service](#token-service-auth)).
-  - **InsureDirectory** (svc-directory), a directory maintenance app for customer service and developers: its API,
-    and the Angular app from `frontend/` (see [InsureDirectory](#insuredirectory)).
+- **backend**: one Camel Quarkus app on http://localhost:8080/ with three parts:
+  - the **sync**. Its YAML routes decide *when* a sync runs; Java code decides *what* to write.
+  - **InsureDirectory**, a directory maintenance app for customer service and developers: its API, and the Angular app
+    from `frontend/` (see [InsureDirectory](#insuredirectory)).
+  - the **token service**, the OAuth 2.0 authorization server used with OpenLDAP (see
+    [Token service](#token-service-openldap-only)). With Entra, nothing uses it to sign in.
+
+  With Entra, the sync and InsureDirectory reach Microsoft Graph as one app registration, acme-directory-backend. With
+  OpenLDAP, each part binds as its own service account (svc-sync, svc-directory, svc-auth).
+- **openldap**: OpenLDAP 2.6 with phpLDAPadmin (nginx + php-fpm) at http://localhost:8090/.
 
 Further documentation, including sequence diagrams of every flow, is in [docs/](docs/index.md).
 
@@ -36,9 +54,14 @@ Further documentation, including sequence diagrams of every flow, is in [docs/](
 ├── compose.yaml, .env.example
 ├── docs/
 │   ├── index.md                      documentation index + system overview
-│   ├── LDAP_Schema_Definition.md     schema and user-type requirements
-│   └── sequence/                     Mermaid sequence diagrams (sync, CSV, OAuth flows, startup)
-├── openldap/
+│   ├── entra.md                      Entra ID: the tenant, the mapping, sign-in, queries, what is left of the move
+│   ├── LDAP_Schema_Definition.md     directory definition: user types and what each may hold, in Entra and OpenLDAP
+│   ├── business/                     executive summary and onboarding walkthrough (PDF)
+│   └── sequence/                     Mermaid sequence diagrams (sign-in, sync, CSV, OAuth flows, startup)
+├── entra/
+│   ├── setup.sh, setup_tenant.py      prepares the Entra tenant and writes the ENTRA_* values to .env
+│   └── tenant.json                    app roles (features), extensions, app registrations, sign-in flow, claims
+├── openldap/                          the former directory
 │   ├── Containerfile, entrypoint.sh   first start builds cn=config + tree from ldif/
 │   ├── smoke-test.sh                  checks the overlays/ACLs the sync relies on
 │   ├── migrations/                    one-off scripts that bring an existing server up to date
@@ -67,9 +90,9 @@ Further documentation, including sequence diagrams of every flow, is in [docs/](
 │       │                                      directory-api
 │       ├── resources/templates/, META-INF/openapi.yaml   login page; base OpenAPI document of the token service
 │       └── java/com/acmeinsurance/
-│           ├── common/      Constants, LDAP config and connection pools, DN helpers, error mapping, web filters
-│           ├── sync/        core/ (pure logic, unit-tested), ldap/ (PersonWriter), salesforce/, csv/, web/ (trigger guard)
-│           ├── auth/        ldap/Directory, token/ (keys, JWTs, grants, PKCE), web/ (/oauth2, metadata, JWKS)
+│           ├── common/      Constants, graph/ (Microsoft Graph client), ldap/ (config, pools, DN helpers), web/, log/
+│           ├── sync/        core/ (pure logic), entra/ and ldap/ (the two targets), salesforce/, csv/, migration/, web/
+│           ├── auth/        the token service (OpenLDAP only): ldap/, token/, web/ (/oauth2, metadata, JWKS)
 │           └── directory/   auth/ (sign-in, sessions, guard), model/ (kinds of entry), service/, db/ (SQLite), ldap/
 ├── frontend/                          InsureDirectory's Angular 22 app (standalone components, signals, CSS grid)
 └── samples/csv/{internal,members,other}/   example files for the inbox
@@ -77,8 +100,37 @@ Further documentation, including sequence diagrams of every flow, is in [docs/](
 
 ## Quick start
 
+### On Microsoft Entra ID
+
 ```sh
-cp .env.example .env          # set passwords; SF_ENABLED=false until Salesforce values are in
+cp .env.example .env          # set the passwords (the openldap container needs them in both modes);
+                              # SF_ENABLED=false until Salesforce values are in
+
+# Once: prepare the tenant (creating one: docs/entra.md, step 1). It signs in with a device code, and writes the
+# ENTRA_* values and secrets to .env. Try it with --dry-run first.
+entra/setup.sh acmeinsurance.onmicrosoft.com
+entra/setup.sh acmeinsurance.onmicrosoft.com --staff you+staff@example.com "Your Name"   # the first staff member
+
+# In .env: DIRECTORY=entra
+podman compose up --build -d
+
+# InsureDirectory: http://localhost:8080/ (sign in with the code Entra emails you)
+podman compose logs -f backend
+```
+
+Everyone else is added in InsureDirectory, by the CSV intake or by the Salesforce sync. Each person needs their own
+email address, because that is what they sign in with. The files in `samples/csv/` carry made-up addresses, so
+no code can reach those people, and the internal and other samples name clients (100234, 100877) that must exist first.
+
+**Run the Salesforce sync** in InsureDirectory, under **Tools › Salesforce sync** (needs the `sync` feature's
+`run-sync`). Keep `DRY_RUN=true` for the first run: it logs the writes instead of making them. When the report looks
+right, set `DRY_RUN=false` and recreate `backend`. The HTTP trigger, `/sync/salesforce`, then wants Entra's access token
+with the `sync.run-sync` role.
+
+### On OpenLDAP
+
+```sh
+cp .env.example .env          # set passwords; SF_ENABLED=false until Salesforce values are in; DIRECTORY=ldap
 podman compose up --build -d
 
 # Smoke test, run inside the openldap container (it has ldap-utils)
@@ -102,26 +154,29 @@ curl -X POST -H "Authorization: Bearer $TOKEN" localhost:8080/sync/salesforce   
 curl -H "Authorization: Bearer $TOKEN" localhost:8080/sync/salesforce           # last report
 ```
 
-People with `run-sync` can also start it in InsureDirectory, under **Tools › Salesforce sync**.
+### In both modes
 
 Without a valid token the trigger answers 401, and without `run-sync` 403 (both with a `WWW-Authenticate: Bearer`
-challenge). When a dry-run report looks right, set `DRY_RUN=false` and recreate `backend`.
+challenge).
+
+`DRY_RUN` covers every write, including the CSV intake. With `SF_ENABLED=false` the Salesforce routes are not created at
+all (`/sync/salesforce` answers 503 with a `disabled` status), so the app runs on CSV files alone.
 
 **API documentation (OpenAPI).** The backend serves two documents:
 
 | Document | URL | Generated from |
 |---|---|---|
 | Camel REST APIs: `/sync`, `/auth`, `/api` | http://localhost:8080/openapi (`/openapi.yaml` for YAML) | the REST DSL in `routes/*.camel.yaml` |
-| Token service: `/oauth2`, `/.well-known` | http://localhost:8080/q/openapi (`?format=json` for JSON) | annotations in `auth/web/` + `META-INF/openapi.yaml` |
+| Token service (OpenLDAP only): `/oauth2`, `/.well-known` | http://localhost:8080/q/openapi (`?format=json` for JSON) | annotations in `auth/web/` + `META-INF/openapi.yaml` |
 
 - Camel builds the first one at runtime (`camel-quarkus-openapi-java`), so it always matches the routes. The sync
   operations are always listed; with `SF_ENABLED=false` they answer 503 `{"status": "disabled: ..."}`. Title and
   description are in `routes/common.camel.yaml`. `BACKEND_API_HOST` sets the server shown (default `localhost:8080`).
-- Swagger UI is only in dev mode (`./gradlew quarkusDev`): this app is the production login service, and OAuth clients
-  find its endpoints through the RFC 8414 metadata anyway.
+- Swagger UI is only in dev mode (`./gradlew quarkusDev`): with OpenLDAP this app is the production login service, and
+  OAuth clients find its endpoints through the RFC 8414 metadata anyway.
 - `OPENAPI_ENABLED=false` stops serving `/q/openapi`. `/openapi` is always on.
 
-**phpLDAPadmin** runs at http://localhost:8090/ (localhost only). Sign in as `cn=admin,dc=acmeinsurance,dc=com` with
+**phpLDAPadmin** (OpenLDAP only; it cannot show Entra) runs at http://localhost:8090/ (localhost only). Sign in as `cn=admin,dc=acmeinsurance,dc=com` with
 `LDAP_ADMIN_PASSWORD`, or as any other entry (svc-sync, a user), which gets that entry's ACL rights.
 - **Passwords:** set them with the hash type left as `clear`. slapd then hashes them with Argon2 and
   applies the password policy. When the rootdn sets a password, slapd also sets `pwdReset`, so the user
@@ -133,21 +188,27 @@ challenge). When a dry-run report looks right, set `DRY_RUN=false` and recreate 
 
 Add `-e LDAP_ADMIN_PASSWORD` to the smoke-test `podman exec` to include the OAuth client checks.
 
-`DRY_RUN` covers every write, including the CSV intake. With `SF_ENABLED=false` the Salesforce routes are not created at all (`/sync/salesforce` answers 503 with a `disabled` status), so the app runs on CSV files alone.
-
 ## InsureDirectory
 
-A web app for maintaining the directory without knowing LDAP, at http://localhost:8080/. Pages:
+A web app for maintaining the directory without knowing Entra or LDAP, at http://localhost:8080/. The screens are the
+same on both, apart from the query builder and passwords. Pages:
 - **People:** members, agents, internal users and other users.
 - **Accounts:** agencies, agreements and books in three columns, plus clients. Clicking a row (marked with ›) lists
   what is under it in the next column; its **Details** link opens the entry itself.
-- **Reference data:** underwriting companies, and features with their permissions.
-- **Query builder** (for developers): builds a filter from conditions, runs it, and saves queries. It shows the search as
-  an `ldapsearch` command, an LDAP URL, and a Java class another application can run: with the UnboundID LDAP SDK
-  (paged, so it returns more than the server's page limit) or with plain JNDI (no dependency). The Java reads the
-  connection from `LDAP_URL`, `LDAP_BIND_DN` and `LDAP_BIND_PASSWORD`. Results and the Java code are two tabs
-  under the search; Results is shown first, and running a search switches back to it (and scrolls it into view on
-  a phone).
+- **Reference data:** underwriting companies, and features with their permissions. In Entra the features are read-only
+  here: they are app roles, defined in `entra/tenant.json` and added by `entra/setup.sh`.
+- **Query builder** (for developers): builds a query, runs it, shows code another application can run, and saves
+  queries. Results and the code are two tabs; Results is shown first, and a run switches back to it (and scrolls it into
+  view on a phone).
+  - **On Entra** it starts from a question, such as who has a feature or which accounts a person may see, and writes
+    Microsoft Graph code: the Graph SDK for Java, Java's HttpClient, or curl. It also names the permission your
+    application needs ([docs/entra.md](docs/entra.md#step-4-the-query-builder)).
+  - **On OpenLDAP** it builds a filter from conditions, and shows the search as an `ldapsearch` command, an LDAP URL and
+    a Java class, with the UnboundID LDAP SDK (paged, so it returns more than the server's page limit) or with plain
+    JNDI (no dependency). The Java reads the connection from `LDAP_URL`, `LDAP_BIND_DN` and `LDAP_BIND_PASSWORD`.
+- **Salesforce sync** (for people with `run-sync`): starts a run in the background and shows its report.
+- **Move to Entra** (for people with `edit-entries`): lists what would stop the people in OpenLDAP from signing in once
+  they are copied. It writes nothing.
 - **Audit log:** who changed what through the app. Filter by free-text search, by who (pick a person from the
   directory, or type a user name, which also finds people since deleted), by action, and by a From/To date and time
   range (To includes its whole minute; quick ranges for today, 7 and 30 days). **Export CSV** downloads the rows on
@@ -155,42 +216,59 @@ A web app for maintaining the directory without knowing LDAP, at http://localhos
   formula are prefixed with `'`. The API is `GET /api/audit?q=&actor=&action=&from=&to=&limit=` (from inclusive, to
   exclusive, ISO-8601 instants).
 
-Forms are built from the field list of each kind of entry (`backend/.../directory/model/Kinds.java`). DN-valued attributes
-(account and feature grants, an agreement's underwriting company) are picked by name, not typed.
+Forms are built from the field list of each kind of entry (`backend/.../directory/model/Kinds.java`). Links to other
+entries (account and feature grants, an agreement's underwriting company) are picked by name, not typed.
 
-**Sign-in.** Users sign in on the token service's login page (same origin, `/oauth2/authorize`); the app needs no
-passwords of its own. The API is the confidential OAuth client `insure-directory` (code + PKCE). It redeems the code
-and refreshes in-process, with the same checks as `/oauth2/token`, keeps the tokens on the server, and gives the
-browser only an HttpOnly session cookie. Access needs the `directory` feature, or some of its permissions:
+**Sign-in on Entra.** Users sign in on Entra's page with a one-time code sent to their email address. The API is the
+confidential client insure-directory (OpenID Connect code flow + PKCE); it redeems the code at Entra, verifies Entra's
+access token and reads the permissions from its `roles`. Signing out also signs out of Entra. Diagram:
+[docs/sequence/entra-sign-in.md](docs/sequence/entra-sign-in.md).
+
+**Sign-in on OpenLDAP.** Users sign in on the token service's login page (same origin, `/oauth2/authorize`). The API is
+the OAuth client `insure-directory` (code + PKCE); it redeems the code and refreshes in-process, with the same checks as
+`/oauth2/token`.
+
+In both, the tokens stay on the server and the browser gets only an HttpOnly session cookie. Access needs the
+`directory` feature, or some of its permissions:
 
 | Permission | Allows |
 |---|---|
 | `view-entries` | Using the app at all: browse and search |
-| `edit-entries` | Create, change and delete entries; lock, unlock, reset passwords |
+| `edit-entries` | Create, change and delete entries; lock, unlock and, on OpenLDAP, reset passwords |
 | `run-queries` | The query builder |
 
-Grant it like any other feature, for example to an internal user: `acmeFeatureDN: cn=directory,ou=features,dc=acmeinsurance,dc=com`.
+Grant it like any other feature, in the person's **Features** field. In Entra that assigns the app roles
+`directory.view-entries`, `directory.edit-entries` and `directory.run-queries`; in OpenLDAP it adds
+`acmeFeatureDN: cn=directory,ou=features,dc=acmeinsurance,dc=com`.
 
-**What can be changed.** The app writes as `cn=svc-directory` and follows the same ownership rule as the syncs:
+**What can be changed.** The app writes as acme-directory-backend (Entra) or `cn=svc-directory` (OpenLDAP) and follows
+the same ownership rule as the syncs:
 - Hand-made entries can be changed and deleted.
 - On entries owned by Salesforce or the CSV feeds, only what the sync leaves alone can be changed: an agent's feature
   grants, and an agreement's underwriting company. With `SF_MANAGES_UNDERWRITING_COMPANY=true`, an agreement's company
   is read-only too.
-- Any person can be locked, unlocked (except when deactivated by their source) and given a temporary password, which
-  they must change at the next sign-in.
-- Only svc-directory (and the rootdn) can maintain underwriting companies; svc-sync only reads them.
+- Any person can be locked, and unlocked except when deactivated by their source. In Entra a lock disables the account.
+- On OpenLDAP, any person can be given a temporary password, which they must change at the next sign-in. In Entra there
+  are no passwords to reset, so the button is not shown; changing a person's **Email** changes the address they sign in
+  with.
+- Underwriting companies are maintained here; the sync only reads them. Deleting one clears it from its agreements in
+  OpenLDAP (refint). **In Entra nothing clears it**: the agreements keep the deleted company's ID, so pick another
+  company on them first.
 
 The audit log and saved queries are in SQLite (`DIRECTORY_DB`, a volume at `/data` in the container). The log records
 attribute names, never values.
 
-**Setup.** Set `SVC_DIRECTORY_PASSWORD` and `DIRECTORY_CLIENT_SECRET` (32+ characters) in `.env` before the first start;
+**Setup.** On Entra, `entra/setup.sh` creates everything it needs, with the redirect URIs listed in `entra/tenant.json`. On
+OpenLDAP, set `SVC_DIRECTORY_PASSWORD` and `DIRECTORY_CLIENT_SECRET` (32+ characters) in `.env` before the first start;
 openldap then creates svc-directory, the feature and the OAuth client. An existing server takes
 `openldap/migrations/2026-11-21-add-insure-directory.sh` (see below). The app is reached at `AUTH_ISSUER`
 (`DIRECTORY_PUBLIC_URL` overrides it); add `{url}/auth/callback` to the client's `acmeRedirectUri` when it changes.
 
 **Development.**
 ```sh
-cd backend && ./gradlew quarkusDev             # :8083 (LDAP_URL and the SVC_* passwords, DIRECTORY_CLIENT_SECRET from the environment)
+# The settings come from the environment: DIRECTORY and the ENTRA_* values, or LDAP_URL, the SVC_* passwords and
+# DIRECTORY_CLIENT_SECRET.
+cd backend && ./gradlew quarkusDev             # :8083
 cd frontend && npm install && npm start        # Angular on :4200, proxies /api, /auth, /oauth2 and /.well-known to :8083
 ```
 `http://localhost:4200/auth/callback` is a registered redirect URI, so sign-in works in development too.
@@ -207,7 +285,8 @@ cd frontend && npm install && npm start        # Angular on :4200, proxies /api,
 
 ## Mapping assumptions to check
 
-All of these are settings in `application.properties`, not code:
+All of these are settings in `application.properties`, not code. Attribute names are the LDAP ones, which the code uses
+for both directories; [docs/entra.md](docs/entra.md#how-the-ldif-content-maps-onto-entra) has their names in Entra.
 
 - **Levels:** agencies, agreements and books are Account record types named `Agency`, `Agreement` and `Book`, linked by `ParentId`.
 - **cn:** the business identifier (AG0042, AGR-0042-01, BK-000311) is in `AccountNumber`. Point `sync.accounts.cn-field` at the real field. A record with an empty value falls back to its Salesforce ID, with a warning.
@@ -223,9 +302,18 @@ All of these are settings in `application.properties`, not code:
 - **Underwriting company:** off by default. To have the sync set it, point
   `sync.accounts.underwriting-company-field` at the agreement field holding the company's name, for example
   `Underwriting_Company__r.Name`, and add that field to `sync.accounts.soql`. The name must match the `cn` of a
-  company under `ou=underwritingCompanies` (case does not matter).
+  company in the directory (case does not matter).
 
 ## How it behaves
+
+The rules are the same on both directories; only how they are stored differs:
+
+| | Entra | OpenLDAP |
+|---|---|---|
+| Rename or move of an account | The group is renamed, or its membership moves to the new parent; grants are unaffected | modrdn; the `refint` overlay rewrites every agent's grants |
+| Deleting an account | The group's memberships, and so the grants, go with it | `refint` drops the DN from users' grants |
+| Deactivating a person | `accountEnabled: false` plus `acmeDeactivated` | `pwdAccountLockedTime=000001010000Z` plus `acmeDeactivated` |
+| Refusing bad values | The backend's own checks | The constraint overlay, and the backend's checks |
 
 - **Ownership.**
   - Every entry the sync writes carries `acmeSource`: `salesforce`, or `csv` for all three CSV feeds. The
@@ -235,23 +323,51 @@ All of these are settings in `application.properties`, not code:
   - Entries made by hand have no `acmeSource`, or `acmeSource: manual`, and are never touched.
     `sync.safety.adopt-unowned=true` lets a source take over a matching hand-made entry.
 - **Full comparison every run.** Each run reads everything and writes only the differences, so running it repeatedly is safe.
-  - Renamed or re-parented accounts are moved with modrdn.
-  - The `refint` overlay rewrites every agent's grants to match.
+  - Renamed or re-parented accounts are moved, not deleted and recreated.
 - **Removals.**
-  - Accounts gone from Salesforce are deleted, children first. `refint` then drops them from users' grants.
-  - Agents no longer returned are **locked**, not deleted: `pwdAccountLockedTime=000001010000Z` plus `acmeDeactivated`.
+  - Accounts gone from Salesforce are deleted, children first, and the grants of them go too.
+  - Agents no longer returned are **locked**, not deleted.
   - They unlock automatically if they come back.
 - **Safety.**
   - A query that returns nothing never removes anything.
   - One run may remove at most `sync.safety.max-remove-percent` (10%) of a source's entries. If it would remove more, it stops and reports why.
 - **Grants.**
-  - The Salesforce sync manages only an agent's grants under `ou=agencies`. Client grants (`ou=clients`) are left alone.
+  - The Salesforce sync manages only an agent's grants of agencies, agreements and books. Client grants are left alone.
   - CSV feeds own all grants on the entries they own.
-- **Passwords are never written.** Agents get `pwdPolicySubentry=cn=agents` and internal users `cn=internal` when created. Members and other users use the default policy.
-- **Password resets must change at next login (all three policies).** OpenLDAP 2.6 only sets `pwdReset` automatically when the person resetting has `manage` access, which the rootdn has and svc-sync deliberately does not, so svc-sync resets still have to meet the length, quality and history rules. Anything that resets passwords through svc-sync must also set `pwdReset: TRUE` in the same modify (or on add). Until the user changes their password, every operation except bind, WhoAmI and password change is refused.
+- **Email addresses (Entra).** A person without one is created with a warning, and cannot sign in until they have one. An
+  address somebody else signs in with fails that row or agent only.
+- **Passwords are never written (OpenLDAP).** Agents get `pwdPolicySubentry=cn=agents` and internal users `cn=internal` when created. Members and other users use the default policy.
+- **Password resets must change at next login (OpenLDAP, all three policies).** OpenLDAP 2.6 only sets `pwdReset` automatically when the person resetting has `manage` access, which the rootdn has and svc-sync deliberately does not, so svc-sync resets still have to meet the length, quality and history rules. Anything that resets passwords through svc-sync must also set `pwdReset: TRUE` in the same modify (or on add). Until the user changes their password, every operation except bind, WhoAmI and password change is refused.
 - **Records that can't be placed are reported, not guessed at.** This covers a book under an agency, a missing parent, or two siblings with the same cn. Their existing entries are left in place.
 
-## Token service (auth)
+## Signing in and access tokens on Entra
+
+Entra issues the access tokens, for the API acme-insurance-api. Applications send people to Entra with the OpenID
+Connect code flow and check the token against Entra's published keys;
+[insure-ldap-sample](../insure-ldap-sample/README.md) is a worked example.
+
+| | Entra | Token service (OpenLDAP) |
+|---|---|---|
+| Signing in | One-time code by email; no passwords | User name and password, under the password policy |
+| User name | `uid` | `preferred_username` |
+| User type | `user_type` | `user_type` |
+| Features | `roles`: `["quoting.read-quotes", "tester"]` | `features`: `{"quoting": ["read-quotes"], "tester": []}` |
+| Policies | `policies` | `policies`, for members and others only |
+| Accounts | **Not in the token.** Ask Microsoft Graph for the person's direct memberships | `accounts` |
+| Address | Separate claims: `street_address`, `address_line2`, `locality`, `region`, `postal_code` | One `address` object |
+| Lifetime of an access token | [60 to 90 minutes](https://learn.microsoft.com/entra/identity-platform/configurable-token-lifetimes), Entra's default | 15 minutes |
+| Registering an application | An app registration (`entra/tenant.json`, `clientApps`) | An `acmeOAuthClient` entry |
+
+A changed grant or a lock reaches someone who is already signed in when the application next refreshes their token, so
+within about 90 minutes on Entra. A locked person cannot sign in again from the moment they are locked.
+
+**Read account grants from direct memberships only** (`memberOf`), then go down the tree. Transitive memberships and the
+`groups` claim also name the accounts *above* a grant. The query builder writes this code; the reason is in
+[docs/entra.md](docs/entra.md#step-4-the-query-builder).
+
+## Token service (OpenLDAP only)
+
+This section, and the one on applying add-ons, applies with `DIRECTORY=ldap`. The token service goes away with OpenLDAP.
 
 An OAuth 2.0 authorization server, part of the backend (port 8080). It has no database: users, grants and
 registered clients are all read from the directory, and tokens are stateless JWTs.
@@ -378,9 +494,11 @@ Put the file in `inbox/internal/`, `inbox/members/` or `inbox/other/`. The folde
   (stored as 12345-6789); any other ZIP fails the row. A two-letter state is stored in capitals.
 - A column that is present replaces the attribute; an empty cell removes it. A column that is absent is left alone.
 - Separate multiple values with `|`.
-- `accounts` takes `client:100234`, `sf:<Salesforce account ID>` or a full DN.
-- `features` takes `claims` (a feature, with all its permissions), `claims/view-claims` (one permission) or a
-  full DN. The directory refuses features that do not exist.
+- `mail` is needed to sign in with Entra, and must be the person's own.
+- `accounts` takes `client:100234`, `sf:<Salesforce account ID>`, or the account's own ID: its group's object ID in Entra,
+  its full DN in OpenLDAP.
+- `features` takes `claims` (a feature, with all its permissions), `claims/view-claims` (one permission) or, in OpenLDAP,
+  a full DN. A feature that does not exist fails the row.
 - Which grants each feed accepts:
   - internal: `features` and `accounts`
   - members: `policyNumbers` only
@@ -389,7 +507,7 @@ Put the file in `inbox/internal/`, `inbox/members/` or `inbox/other/`. The folde
 - `active=false` locks the entry. Rows are never deleted.
 - Files with any failed row go to `.failed/` (good rows are still applied). Re-dropping a fixed file is safe.
 
-## Applying the sync add-on to an existing server
+## Applying the sync add-on to an existing server (OpenLDAP only)
 
 If OpenLDAP is already running from the original LDIFs:
 
@@ -480,6 +598,20 @@ token service) and Camel REST (InsureDirectory, the sync trigger) are logged ali
 
 ## What has been tested
 
+**On Entra**, against the sample External ID tenant (2026-12-11 and 2026-12-12):
+- InsureDirectory: signed in with an emailed code; agency, agreement, book, member and agent created, changed, linked,
+  locked and unlocked.
+- insure-ldap-sample: a member added in InsureDirectory signed in and saw their policies.
+- Salesforce sync with made-up Salesforce records, and the CSV intake. **No real Salesforce org yet.**
+- Query builder: every kind of generated code compiled and run.
+- Move to Entra report: run on the directory's real content. None of its 11 people are ready: all have placeholder
+  or local email addresses.
+
+**Automated:** 216 backend tests, on an in-memory LDAP directory and on a fake Microsoft Graph, so no build needs a
+tenant; 16 unit tests and 72 Playwright tests of the Angular app.
+
+**On OpenLDAP**, and parts both share (counts are of the date given):
+
 - **OpenLDAP config:** loaded into a real OpenLDAP 2.6.10.
 - **Smoke test:** `smoke-test.sh` passes 39/39 (last run 2026-11-21, slapd 2.6.10 in the openldap image, on a server
   migrated with the 2026-11-21 scripts). The 7 underwriting checks need `LDAP_ADMIN_PASSWORD`, and the 6 svc-directory
@@ -508,14 +640,14 @@ token service) and Camel REST (InsureDirectory, the sync trigger) are logged ali
   through `/oauth2/authorize`, CRUD, the ownership and CSRF refusals, the query builder, the audit log, and the sync
   trigger with and without the permission, checked with a script and in headless Chrome.
 - **Frontend in the browser (Playwright, 2026-12-01):** two suites in `frontend/e2e/`.
-  - `npm run e2e` (54 tests, no backend needed): the production build in Chromium with the API mocked in the browser
+  - `npm run e2e` (no backend needed): the production build in Chromium with the API mocked in the browser
     by a stateful fake (`e2e/support/mock-api.ts`, kinds mirrored from `Kinds.java`). Covers navigation and
     permissions, the sign-in redirect on 401 and sign-out, lists and search, creating, editing (only changed attributes
     are sent), deleting, lock/unlock/reset, the ownership locks on Salesforce/CSV entries, the DN pickers, the account
     tree, the query builder (filters, ldapsearch, URL, the Results/Java tabs with keyboard use, run, saved
     queries) and the audit log (filters, the who lookup, CSV export); plus a phone project (menu, no sideways scrolling, results scrolled into view, the
     agency tree scrolling to the column a click filled). CI runs it in `.github/workflows/frontend.yml`.
-  - `npm run e2e:live` (5 tests, needs the compose stack): creates a throwaway `uid=e2e.tester` as the rootdn (with
+  - `npm run e2e:live` (5 tests, needs the compose stack on `DIRECTORY=ldap`): creates a throwaway `uid=e2e.tester` as the rootdn (with
     `pwdReset`, so the forced password change is exercised), signs in through the real login page, checks that a CSV
     person is read-only, creates/edits/deletes a client and finds it in the audit log (filtered by who, action and time, and exported), runs a query, signs out, and
     deletes the user. Run it only against a development stack. Reads `LDAP_ADMIN_PASSWORD` from the environment or `.env`.
@@ -531,21 +663,15 @@ token service) and Camel REST (InsureDirectory, the sync trigger) are logged ali
   - `queryMore` paging takes the `nextRecordsUrl` from the message body.
   - The CDC endpoint syntax `salesforce:subscribe:data/ChangeEvents` is right for the Camel version in use.
 
-## Microsoft Entra ID (in progress)
-
-`DIRECTORY=entra` points InsureDirectory, the Salesforce sync and the CSV intake at a Microsoft Entra ID tenant
-through Microsoft Graph instead of OpenLDAP (`DIRECTORY=ldap`, the default). `entra/setup.sh <tenant>` prepares the
-tenant from `entra/tenant.json` and writes the `ENTRA_*` values to `.env`. People become users, accounts become nested
-security groups, features become app roles; staff sign in with an emailed code, and the query builder writes Microsoft
-Graph code. InsureDirectory's **Move to Entra** page reports what
-would stop people in OpenLDAP from signing in there. The sync then no longer updates OpenLDAP, CSV files cannot use DNs, and `/sync/salesforce` wants Entra's
-access token. Details, setup steps and status: [docs/entra.md](docs/entra.md).
-
 ## Next steps
 
-- Replace the CSV feeds with real sources: Entra ID / Microsoft Graph for staff, and the policy system for members (`camel-jt400` or `camel-sql` against IBM i).
-- Replace the placeholder OID arc `1.3.6.1.4.1.99999` with Acme Insurance's IANA Private Enterprise Number.
-- Turn on TLS (`ldaps://` is supported by the sync; the server side needs certificates).
+- Finish the move to Entra ([docs/entra.md](docs/entra.md#plan-and-status)): copy the people and accounts that are in
+  OpenLDAP, then retire OpenLDAP, phpLDAPadmin and the token service.
+- Run the Salesforce sync against a real org, with `DRY_RUN=true` first.
+- Replace the CSV feeds with real sources, such as the policy system for members (`camel-jt400` or `camel-sql` against IBM i).
+- Put the backend behind HTTPS, and add its public redirect URI to `entra/tenant.json`.
+- Only if OpenLDAP is kept after all: replace the placeholder OID arc `1.3.6.1.4.1.99999` with Acme Insurance's IANA
+  Private Enterprise Number, and turn on TLS (`ldaps://` is supported by the backend; the server needs certificates).
 
 ## License
 

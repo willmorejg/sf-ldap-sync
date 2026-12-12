@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Directory Executive Summary</title>
+<meta name="claude:search" content="An executive summary of the Acme Insurance directory on Microsoft Entra ID and its InsureDirectory maintenance app, arguing why one directory, not tables, should decide access for agencies, agreements, books, agents and members, with the tables moving to a reporting data mart. It reads as a short business brief: a before-and-after diagram at the top, a side-by-side comparison table, benefits by area, and what remains before go-live. Also called a business case or decision memo.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a decision brief for executives, plain and exact
+   IDEA a board paper: the recommendation first, the before-and-after picture, then the evidence
+   PICTURE two panels drawn large: eleven loose tables copied into each app, beside one account tree that every app signs in against
+   COLOUR white ground, near-black ink, the apps' blue #1f5fbf leading, a muted red for the current state's risks, green for what the directory gives
+   TYPE Space Grotesk 700 headings + Inter text
+   LAYOUT title and recommendation across the top, the two panels side by side beneath; on a phone the panels stack, before first */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#10141b);--ink:light-dark(#141a24,#e8ecf2);--muted:light-dark(#5a6372,#9aa4b4);--line:light-dark(#e1e5eb,#2a313d);--blue:light-dark(#1f5fbf,#79a8ff);--blue-soft:light-dark(#e8f0fc,#17243a);--red:light-dark(#b3412e,#ff8f7a);--red-soft:light-dark(#fbefec,#2c1a17);--green:light-dark(#1d7a46,#5fd08f);--panel:light-dark(#f6f8fb,#161b24)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1180px;margin:0 auto}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;line-height:1.08;letter-spacing:-.02em;margin:0}
+h1{font-size:clamp(32px,4.2vw,48px);max-width:22ch}
+h2{font-size:clamp(24px,2.6vw,32px);margin-bottom:12px}
+h3{font-size:18px;margin:0 0 6px}
+p{margin:0 0 12px;max-width:70ch}
+.lede{font-size:18px;margin-top:16px;max-width:66ch}
+.note{font-size:14px;color:var(--muted)}
+.top{border-bottom:1px solid var(--line)}
+.compare{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;margin-top:30px}
+.panel{border:1px solid var(--line);border-radius:8px;padding:18px;background:var(--panel)}
+.panel h3{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.panel h3 small{font:500 14px Inter,sans-serif;color:var(--muted)}
+.before{border-top:4px solid var(--red)}
+.after{border-top:4px solid var(--green)}
+.tables{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:14px 0}
+.t{border:1px solid var(--line);background:var(--bg);border-radius:4px;font-size:13px;line-height:1.3;padding:7px 8px}
+.t.link{border-style:dashed;color:var(--muted)}
+.apps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.app{font-size:13px;text-align:center;padding:8px 6px;border-radius:4px;background:var(--red-soft);color:var(--red);font-weight:600}
+.after .app{background:var(--blue-soft);color:var(--blue)}
+.flag{font-size:14px;color:var(--red);margin:10px 0 0}
+.after .flag{color:var(--green)}
+.tree{list-style:none;margin:14px 0;padding:0;font-size:14px}
+.tree li{position:relative;padding:3px 0 3px 18px}
+.tree ul{list-style:none;margin:0;padding-left:16px;border-left:2px solid var(--line)}
+.tree .k{display:inline-block;font-size:12px;font-weight:600;color:var(--muted);min-width:5.8em}
+.tree .g{color:var(--green);font-size:13px;font-weight:600}
+.sign{border-top:2px solid var(--blue);text-align:center;font-size:13px;color:var(--blue);font-weight:600;padding-top:6px;margin:10px 0 8px}
+.refresh{margin-top:12px;border-radius:4px;padding:6px 10px;font-size:13px;font-weight:600;background:var(--red-soft);color:var(--red)}
+.refresh span{font-weight:400;margin-left:6px}
+.mart{margin-top:8px;border:1px dashed var(--muted);border-radius:4px;padding:7px 10px;font-size:13px;font-weight:600;text-align:center}
+.mart span{display:block;font-weight:400;color:var(--muted)}
+.rec{margin-top:24px;border-left:4px solid var(--blue);padding:10px 0 10px 16px}
+.rec p{margin:0;font-size:17px}
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:8px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:11px 14px;border-bottom:1px solid var(--line);vertical-align:top}
+thead th{font-size:14px;color:var(--muted);font-weight:600;background:var(--panel)}
+tbody th{font-weight:600;width:20%}
+td.no{color:var(--ink)}
+td.yes{background:color-mix(in srgb,var(--green) 6%,transparent)}
+tr:last-child th,tr:last-child td{border-bottom:0}
+.grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(16em,1fr));gap:22px 30px;margin-top:18px}
+.grid3 div{border-top:3px solid var(--blue);padding-top:12px}
+.grid3 ul{margin:6px 0 0;padding-left:18px;font-size:15px}
+.grid3 li{margin:4px 0}
+.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,3vw,40px)}
+.steps{margin:0;padding-left:20px}
+.steps li{margin:6px 0}
+.done{color:var(--green);font-weight:600}
+footer .wrap{font-size:14px;color:var(--muted)}
+@media print{:root{color-scheme:light}body{font-size:14.5px}.band{padding-block:16px}.panel,tr,.grid3 div,.split>div{break-inside:avoid}h2,h3{break-after:avoid}footer.band{padding-block:8px}}
+@media(max-width:860px){.compare,.split{grid-template-columns:minmax(0,1fr)}.tables{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}.stack th,.stack td{display:block;border:0;padding:4px 10px;width:auto}.stack td::before{content:attr(data-l);display:block;color:var(--muted);font-size:12px;font-weight:600}.tables{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+</head>
+<body>
+
+<header class="band top"><div class="wrap">
+  <h1>Access should be decided by one directory, and the tables should move to reporting</h1>
+  <p class="lede">Agencies, agreements, books, agents, members, their policies and their permissions belong in one structured directory, kept up to date by Salesforce and by staff through one web app. That directory is Microsoft Entra ID, Microsoft's service for identities and sign-in, and every application signs people in against it. The tables we keep today stay valuable, but in a reporting data mart, not in deciding who may do what.</p>
+
+  <div class="compare">
+    <section class="panel before" aria-label="Tables deciding access today">
+      <h3>Tables deciding access <small>today</small></h3>
+      <div class="refresh">Rebuilt every night <span>changes made during the day are overwritten</span></div>
+      <div class="tables">
+        <div class="t">Agencies</div><div class="t">Agreements</div><div class="t">Books</div><div class="t">Agents</div>
+        <div class="t">Members</div><div class="t">Policies held</div><div class="t">Roles</div><div class="t">Attributes</div>
+        <div class="t link">Agent ↔ agency</div><div class="t link">Agent ↔ agreement</div><div class="t link">Agent ↔ book</div><div class="t link">Person ↔ role</div>
+      </div>
+      <div class="apps"><div class="app">Portal: access</div><div class="app">Agent apps: access</div><div class="app">Reports</div></div>
+      <p class="flag">One source, but each app applies its own access rules to it, access lags by up to a day, and a correction lasts only until the next refresh.</p>
+    </section>
+    <section class="panel after" aria-label="One directory">
+      <h3>One directory <small>proposed, on Microsoft Entra ID</small></h3>
+      <ul class="tree">
+        <li><span class="k">Agency</span> Smoky Agency <span class="g">· Priya: all of it</span>
+          <ul><li><span class="k">Agreement</span> Smoky Agreement
+            <ul><li><span class="k">Book</span> Smoky Book <span class="g">· Marcus: this book</span></li></ul></li></ul></li>
+        <li><span class="k">Member</span> Jordan Lee <span class="g">· HO-2026-000311, PA-2026-000312</span></li>
+        <li><span class="k">Feature</span> Policy maintenance <span class="g">· Casey</span></li>
+      </ul>
+      <div class="sign">One sign-in, and one record of each person's access</div>
+      <div class="apps"><div class="app">Member portal</div><div class="app">Agent apps</div><div class="app">InsureDirectory</div></div>
+      <div class="mart">Reporting data mart <span>the tables, refreshed from the directory · reports only, never sign-in</span></div>
+      <p class="flag">Links are checked when they are made, and every app reads the same answer.</p>
+    </section>
+  </div>
+
+  <div class="rec"><p><b>Recommendation:</b> adopt the directory on Microsoft Entra ID, with InsureDirectory, as the system of record for accounts, people and access, so that no application authorizes a user from a table. Repurpose the existing tables as a reporting data mart, refreshed from the directory, once the Salesforce connection is confirmed against a sandbox and everyone has a working email address on record, because that is what people sign in with.</p></div>
+</div></header>
+
+<section class="band"><div class="wrap">
+  <h2>Why tables should not decide access</h2>
+  <p>Today there is a single source: one set of tables, rebuilt every night and read by several applications for several purposes, authorization among them. A single source is the right instinct. A nightly rebuild is the wrong way to keep access correct.</p>
+  <ul class="steps">
+    <li><b>Changes do not survive the night.</b> A correction to a user or to their associations made during the day is overwritten by the next refresh, unless it is also made upstream. Anything the upstream systems do not hold cannot be kept at all.</li>
+    <li><b>Access lags by up to a day.</b> A new agent waits for tonight's run before they can work, and a person who leaves can keep access until it.</li>
+    <li><b>Every application decides for itself.</b> Each one reads the tables and applies its own access rules, so the same person can be allowed in one app and refused in another.</li>
+    <li><b>No record of who granted what.</b> A rebuilt table shows the result, not who made a change or when.</li>
+  </ul>
+  <p style="margin-top:12px">Tables remain the right shape for reporting. The directory keeps the single source but changes how it is kept: each source owns only its own records and fields, staff changes take effect at once and are logged, and every application gets access from the same place. The comparison below is about authorization.</p>
+
+  <div class="scroll" style="margin-top:22px"><table class="stack">
+    <thead><tr><th>Concern</th><th>Tables deciding access</th><th>One directory with InsureDirectory</th></tr></thead>
+    <tbody>
+      <tr><th>Who decides access</th><td class="no" data-l="Tables">Each application, with its own rules over the tables</td><td class="yes" data-l="One directory">The directory, once; apps read the answer from it</td></tr>
+      <tr><th>A change made today</th><td class="no" data-l="Tables">Overwritten by tonight's refresh unless also made upstream</td><td class="yes" data-l="One directory">Kept: each source updates only the records and fields it owns</td></tr>
+      <tr><th>How fast access changes</th><td class="no" data-l="Tables">After the next nightly refresh</td><td class="yes" data-l="One directory">Immediately in the directory; in apps at the person's next sign-in, or within about 90 minutes for someone already signed in</td></tr>
+      <tr><th>Agency › agreement › book</th><td class="no" data-l="Tables">Three tables and the link tables between them</td><td class="yes" data-l="One directory">A real tree: a grant on an agency covers everything under it</td></tr>
+      <tr><th>Broken links</th><td class="no" data-l="Tables">Found later, often by a customer</td><td class="yes" data-l="One directory">Refused when typed; removed automatically when an account is deleted</td></tr>
+      <tr><th>Bad values</th><td class="no" data-l="Tables">Free text: user types, ZIP codes, feature names</td><td class="yes" data-l="One directory">Checked on save: allowed user types, valid ZIP codes, real features only</td></tr>
+      <tr><th>Keeping it current</th><td class="no" data-l="Tables">Full rebuild every night</td><td class="yes" data-l="One directory">Salesforce sync for agencies, agreements, books and agents, changing only what changed; a file drop for members and staff</td></tr>
+      <tr><th>Someone leaves</th><td class="no" data-l="Tables">Access continues until the next refresh</td><td class="yes" data-l="One directory">Sign-in is blocked at once for every app; an app they already have open stops within about 90 minutes. Agents gone from Salesforce are locked automatically</td></tr>
+      <tr><th>Signing in</th><td class="no" data-l="Tables">Passwords, handled apart from the access data</td><td class="yes" data-l="One directory">No passwords: a one-time code sent to the person's own email address</td></tr>
+      <tr><th>Who changed what</th><td class="no" data-l="Tables">Not recorded: a rebuilt table shows only the result</td><td class="yes" data-l="One directory">Audit log of every change made in the app, filterable and exportable</td></tr>
+      <tr><th>Adding a new app</th><td class="no" data-l="Tables">Another reader of the tables, with its own access rules</td><td class="yes" data-l="One directory">Connects to Entra's sign-in; features and policies arrive with the user, and accounts are read from the directory</td></tr>
+    </tbody>
+  </table></div>
+</div></section>
+
+<section class="band"><div class="wrap split">
+  <div>
+    <h2>The tables' new job: a reporting data mart</h2>
+    <p>The tables are not thrown away. They move into a data mart for reporting, analysis and other business activities, where joins across agencies, agreements, books, agents, members and policies are exactly what is needed.</p>
+  </div>
+  <ul class="steps" style="margin-top:6px">
+    <li><b>Refreshed from the directory</b>, so reports describe the access people actually have, not a separate version of it.</li>
+    <li><b>Read-only for applications:</b> used for reports, dashboards and analysis.</li>
+    <li><b>Never used to authorize a user.</b> Sign-in and access come only from the directory.</li>
+  </ul>
+</div></section>
+
+<section class="band" style="background:var(--panel);border-block:1px solid var(--line)"><div class="wrap">
+  <h2>What it gives each part of the business</h2>
+  <div class="grid3">
+    <div><h3>Operations and service</h3><ul>
+      <li>A member, their policies, or an agent is one form.</li>
+      <li>Linking an agent to an agency, agreement or book is a search and a click.</li>
+      <li>Records Salesforce owns are locked, so staff never fight the sync.</li></ul></div>
+    <div><h3>Risk and compliance</h3><ul>
+      <li>Access follows from one record per person, so a removal applies to every application.</li>
+      <li>Every staff change is logged with who and when; values are not copied into the log.</li>
+      <li>There are no passwords to steal, reuse or reset.</li>
+      <li>A sync can never wipe the directory: empty or unusually large removals are refused.</li></ul></div>
+    <div><h3>Technology</h3><ul>
+      <li>A Microsoft service built on standards (OpenID Connect, OAuth 2.0, signed tokens), so there is no directory server to host or patch.</li>
+      <li>New apps sign in against it rather than reading the tables and writing their own access rules.</li>
+      <li>Entra's core features are free for the first 50,000 people who sign in each month.</li></ul></div>
+  </div>
+</div></section>
+
+<section class="band"><div class="wrap split">
+  <div>
+    <h2>Where it stands</h2>
+    <ul class="steps">
+      <li><span class="done">Working:</span> the directory on a test Entra tenant, InsureDirectory, sign-in with an emailed code, and a sample member portal.</li>
+      <li><span class="done">Shown:</span> staff adding a member and policies, adding agents and linking them to accounts, and the member seeing only their own policies (see the onboarding walkthrough).</li>
+      <li><span class="done">Tried with made-up records:</span> the Salesforce sync and the file drop, writing to the test tenant. The sync has not yet run against a real Salesforce.</li>
+      <li><span class="done">Tested:</span> automated test suites on every change, and code quality analysis on every pull request.</li>
+    </ul>
+  </div>
+  <div>
+    <h2>Before go-live</h2>
+    <ol class="steps">
+      <li>Run the Salesforce sync against a Salesforce sandbox in trial mode, which reports changes without making them.</li>
+      <li>Confirm Salesforce field mappings with the Salesforce owners.</li>
+      <li>Collect a working email address for every member, agent and employee, each their own. Without one a person cannot sign in.</li>
+      <li>Set up the production tenant, with a second administrator.</li>
+      <li>Load members and staff from today's tables through the file drop, and reconcile counts.</li>
+      <li>Host InsureDirectory and the sync with HTTPS, backups and monitoring; point the first applications at Entra's sign-in.</li>
+      <li>Move the tables into the reporting data mart, refreshed from the directory, and switch applications off them for access decisions.</li>
+    </ol>
+  </div>
+</div></section>
+
+<footer class="band" style="border-top:1px solid var(--line)"><div class="wrap">
+  <p>Companion to the onboarding walkthrough (Member and Agent Onboarding). Names and accounts shown are sample data from the development environment, December 2026.</p>
+</div></footer>
+</body>
+</html>
