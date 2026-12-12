@@ -437,3 +437,7 @@ code.big { font-size: 1.3rem; letter-spacing: 0.08em; user-select: all; }
   .audit-filters .form-actions { grid-auto-flow: row; justify-content: stretch; }
   .audit-filters .export { margin-left: 0; }
 }
+
+/* Move to Entra: the findings keep a readable width on a phone, where the table scrolls. */
+.findings { min-width: 14rem; }
+.table-wrap + h2 { margin-top: 12px; }

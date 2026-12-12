@@ -1,7 +1,7 @@
 import type { Page, Request, Route } from '@playwright/test';
 import type {
   AuditRecord, Entry, EntryList, EntrySummary, GraphSchema, LookupItem, Me, QueryRequest, QueryResult, SavedQuery,
-  SchemaInfo,
+  MigrationReport, SchemaInfo, SyncStatus,
 } from '../../src/app/core/api';
 import { BASE, KINDS, MockKind, publicKinds } from './kinds';
 
@@ -48,6 +48,22 @@ const GRAPH_SCHEMA: GraphSchema = {
     { name: 'displayName', property: 'displayName' }],
 };
 
+const MIGRATION: MigrationReport = {
+  generated: '2026-12-12T12:00:00Z', entraChecked: true, total: 3, ready: 1,
+  accounts: [{ kind: 'agency', ldap: 2, entra: 1 }, { kind: 'client', ldap: 1, entra: 0 }],
+  people: [
+    { uid: 'nomail', name: 'Nora Mail', kind: 'member', email: null, source: 'csv', disabled: false, inEntra: false,
+      accounts: 0, features: 0, policies: 1, notes: [],
+      problems: [{ code: 'no-email', message: 'No email address, so there is nowhere to send a sign-in code' }] },
+    { uid: 'pdoe', name: 'Pat Doe', kind: 'agent', email: 'pat@contoso.example', source: null, disabled: true,
+      inEntra: false, accounts: 1, features: 0, policies: 0, notes: [],
+      problems: [{ code: 'shared-email', message: 'Also the address of jdoe; in Entra each person needs their own' }] },
+    { uid: 'kbrown', name: 'Kim Brown', kind: 'internal', email: 'kim@acme-mail.net', source: 'csv', disabled: false,
+      inEntra: true, accounts: 0, features: 1, policies: 0, problems: [],
+      notes: [{ code: 'several-emails', message: 'Has 2 email addresses; Entra keeps one, the first' }] },
+  ],
+};
+
 /**
  * An in-memory stand-in for the InsureDirectory API (backend/routes/directory-api.camel.yaml),
  * installed on a page with page.route. It keeps the backend's rules that the UI depends on:
@@ -61,6 +77,10 @@ export class MockApi {
   signOutUrl?: string;
   /** Make the next request to this path (method + path, e.g. "POST /api/query/run") fail. */
   failures = new Map<string, { status: number; error: string; message: string }>();
+  /** The Salesforce sync: a started run ends at the second look after it. */
+  sync: SyncStatus = { enabled: true, dryRun: false, running: false, last: null };
+  private looksLeft = 0;
+  migration: MigrationReport = MIGRATION;
   readonly requests: SeenRequest[] = [];
   readonly entries = new Map<string, StoredEntry>();
   readonly saved: SavedQuery[] = [];
@@ -266,6 +286,23 @@ export class MockApi {
         return [200, publicKinds()];
       case 'GET /lookup':
         return [200, this.lookup(r.query.get('kinds')?.split(',') ?? [], r.query.get('q') ?? '')];
+      case 'GET /sync':
+        this.need('run-sync');
+        if (this.sync.running && --this.looksLeft <= 0) {
+          this.sync = { ...this.sync, running: false, last: { sync: 'salesforce', started: '2026-12-12T12:00:00Z',
+            seconds: 3.2, counts: { 'accounts.created': 2, 'accounts.skippedOtherTypes': 1, errors: 1 },
+            errors: ['agent jdoe: Someone already signs in with jdoe@contoso.example'], warnings: [] } };
+        }
+        return [200, this.sync];
+      case 'POST /sync':
+        this.need('run-sync');
+        if (!this.sync.enabled) throw new ApiError(409, 'sync_disabled', 'The Salesforce sync is turned off.');
+        this.sync = { ...this.sync, running: true };
+        this.looksLeft = 2;
+        return [200, this.sync];
+      case 'GET /migration':
+        this.need('edit-entries');
+        return [200, this.migration];
       case 'GET /audit': {
         // Same rules as AuditLog.recent: q substring, actor whole name (any case), action exact, [from, to).
         const q = (r.query.get('q') ?? '').toLowerCase();

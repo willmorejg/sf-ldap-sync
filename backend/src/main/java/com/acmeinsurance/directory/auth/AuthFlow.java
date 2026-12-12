@@ -10,6 +10,7 @@ import static com.acmeinsurance.common.Constants.DIGEST_SHA_256;
 import static com.acmeinsurance.common.Constants.ERROR_FORBIDDEN;
 import static com.acmeinsurance.common.Constants.ERROR_SIGN_IN_FAILED;
 import static com.acmeinsurance.common.Constants.FEATURE_DIRECTORY;
+import static com.acmeinsurance.common.Constants.FEATURE_SYNC;
 import static com.acmeinsurance.common.Constants.HEADER_CACHE_CONTROL;
 import static com.acmeinsurance.common.Constants.HEADER_COOKIE;
 import static com.acmeinsurance.common.Constants.HEADER_LOCATION;
@@ -27,6 +28,7 @@ import static com.acmeinsurance.common.Constants.PARAM_RETURN_TO;
 import static com.acmeinsurance.common.Constants.PARAM_STATE;
 import static com.acmeinsurance.common.Constants.PATH_APP_AUTH;
 import static com.acmeinsurance.common.Constants.PATH_SIGNED_OUT;
+import static com.acmeinsurance.common.Constants.PERMISSION_RUN_SYNC;
 import static com.acmeinsurance.common.Constants.PERMISSION_VIEW;
 import static com.acmeinsurance.common.Constants.PROPERTY_SESSION;
 import static com.acmeinsurance.common.Constants.SCHEME_HTTPS;
@@ -172,12 +174,16 @@ public class AuthFlow {
     }
 
     /**
-     * The user's permissions of the "directory" feature: from the features claim of the token service's tokens, or
+     * The user's permissions of the "directory" feature, and run-sync when they may run the Salesforce sync: from the features claim of the token service's tokens, or
      * from the roles claim of Entra's (directory.view-entries and so on).
      */
     static Set<String> permissions(final JwtClaims claims) {
         final Set<String> out = new TreeSet<>(TokenService.permissions(claims, FEATURE_DIRECTORY));
         out.addAll(EntraTokens.permissions(claims, FEATURE_DIRECTORY));
+        if (TokenService.permissions(claims, FEATURE_SYNC).contains(PERMISSION_RUN_SYNC)
+                || EntraTokens.permissions(claims, FEATURE_SYNC).contains(PERMISSION_RUN_SYNC)) {
+            out.add(PERMISSION_RUN_SYNC);
+        }
         return out;
     }
 

@@ -15,7 +15,7 @@ LDIF content is mapped onto Entra's own objects below.
 | 2 | `DIRECTORY=ldap\|entra` for InsureDirectory (people, accounts, grants, lock, reset), the Salesforce sync and the CSV intake | Done for InsureDirectory: tested against a fake Graph, and run live against the tenant on 2026-12-11 (agency › agreement › book, member with policies, agent with grants, grant changes, lookup, lock, unlock, reset; 11/11 checks). The Salesforce sync, its trigger and the CSV intake: tested against a fake Graph, and run live against the tenant on 2026-12-12 with made-up Salesforce records and CSV files; no real Salesforce org yet |
 | 3 | Sign-in through Entra for InsureDirectory and insure-ldap-sample: Entra issues the tokens, people sign in with an emailed one-time code | InsureDirectory: signed in for real with an emailed code on 2026-12-11. insure-ldap-sample: a member added in InsureDirectory signed in and saw their policies on 2026-12-12 |
 | 4 | Query builder and code generator for Graph (feature lookups to plug into apps) | Built. Every kind of generated code compiled and run against the tenant on 2026-12-12 (15 combinations, plus the token check with local tokens) |
-| 5 | Migration job: OpenLDAP to Entra | Not started |
+| 5 | Migration job: OpenLDAP to Entra | The report is built and was run on 2026-12-12; the copy itself is not started |
 | 6 | Retire OpenLDAP, phpLDAPadmin and the token service | Not started |
 
 ## Which tenant, and what is free
@@ -181,6 +181,24 @@ its agency's, so a person's *transitive* memberships, and a token's `groups` cla
 grant. Reading those would turn access to one book into access to the agency. Read `memberOf`, then go down with
 `transitiveMembers`, as InsureDirectory and the generated code do.
 
+## Step 5: the migration report
+
+**Tools › Move to Entra** in InsureDirectory (for people with `edit-entries`; `GET /api/migration/report`) reads
+OpenLDAP and the tenant, whatever `DIRECTORY` is, and lists what would stop people signing in after a copy. It writes
+nothing. `sync/migration/MigrationChecks` holds the rules:
+
+| Finding | Meaning |
+|---|---|
+| `no-email`, `invalid-email` | No address, or not a complete one |
+| `undeliverable-email` | A placeholder or local domain (`example.com`, `.example`, `localhost`, ...): the sign-in code cannot arrive |
+| `shared-email` | Another person in OpenLDAP has the same address, in any case |
+| `email-in-entra` | Somebody else in the tenant has it, the administrators included |
+| `name-clash` | Two uids would get the same sign-in name once refused characters become `_`, or Entra already uses it |
+| `other-kind-in-entra` | Entra has the uid with another user type |
+| `several-emails`, `unknown-feature` (notes) | Entra keeps the first address; a feature without an app role would be lost |
+
+Passwords cannot be copied, and nobody needs one: people sign in with an emailed code.
+
 ## Step 2: the directory switch
 
 - `common/graph/GraphClient`: the backend's Graph client (client credentials, token cached, paging, retries on 429,
@@ -215,8 +233,9 @@ the inbox folders, the safety limits, ownership by source and `DRY_RUN` work as 
 - People who leave Salesforce, and CSV rows with `active=false`, are disabled (`accountEnabled: false`) and marked
   `acmeDeactivated`.
 - `/sync/salesforce` needs Entra's access token for acme-insurance-api with `sync.run-sync` among its `roles`. The app
-  role can only be given to people, and the apps keep their tokens on the server, so there is **no ready way yet to
-  get such a token for curl**; the schedule and the run at startup do not need one.
+  role can only be given to people, and the apps keep their tokens on the server, so there is no ready way to get such
+  a token for curl. Use InsureDirectory instead: **Tools › Salesforce sync › Run sync**, for people with the
+  `sync` feature's `run-sync` (sign in again after it is granted). It starts the same run in the background.
 
 **Runs that follow each other quickly.** The sync compares with what Graph shows, which can be behind (searches
 most of all). So it remembers the groups it made or deleted for an hour (`RecentGroups`) and

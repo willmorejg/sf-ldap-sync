@@ -173,6 +173,55 @@ export interface AuditFilter {
   limit?: number;
 }
 
+/** The report of one sync run (SyncReport.java). */
+export interface SyncReport {
+  sync: string;
+  started: string;
+  seconds: number;
+  counts: Record<string, number>;
+  errors: string[];
+  warnings: string[];
+  messagesNotShown?: number;
+}
+
+/** The Salesforce sync: last is the latest run since the server started. */
+export interface SyncStatus {
+  enabled: boolean;
+  dryRun: boolean;
+  running: boolean;
+  last: SyncReport | null;
+}
+
+export interface MigrationFinding {
+  code: string;
+  message: string;
+}
+
+export interface MigrationPerson {
+  uid: string;
+  name: string;
+  kind: string;
+  email: string | null;
+  source: string | null;
+  disabled: boolean;
+  inEntra: boolean;
+  accounts: number;
+  features: number;
+  policies: number;
+  problems: MigrationFinding[];
+  notes: MigrationFinding[];
+}
+
+/** What copying OpenLDAP to Entra would meet (MigrationReport.java). */
+export interface MigrationReport {
+  generated: string;
+  entraChecked: boolean;
+  total: number;
+  ready: number;
+  accounts: { kind: string; ldap: number; entra: number | null }[];
+  people: MigrationPerson[];
+}
+
 /** Attribute values to write: an empty list removes the attribute. */
 export type AttributeValues = Record<string, string[]>;
 
@@ -268,6 +317,19 @@ export class Api {
       if (v !== undefined && v !== null && `${v}`.trim() !== '') params = params.set(k, `${v}`.trim());
     }
     return this.http.get<AuditRecord[]>('/api/audit', { params });
+  }
+
+  syncStatus(): Observable<SyncStatus> {
+    return this.http.get<SyncStatus>('/api/sync/salesforce');
+  }
+
+  /** Starts a run and answers at once. */
+  startSync(): Observable<SyncStatus> {
+    return this.http.post<SyncStatus>('/api/sync/salesforce', null);
+  }
+
+  migrationReport(): Observable<MigrationReport> {
+    return this.http.get<MigrationReport>('/api/migration/report');
   }
 
   /** Ends the session here. With Entra, signOutUrl is where the browser goes next to end the sign-in there too. */

@@ -8,6 +8,7 @@ import static com.acmeinsurance.common.Constants.HEADER_REQUESTED_WITH;
 import static com.acmeinsurance.common.Constants.HTTP_GET;
 import static com.acmeinsurance.common.Constants.PERMISSION_EDIT;
 import static com.acmeinsurance.common.Constants.PERMISSION_QUERY;
+import static com.acmeinsurance.common.Constants.PERMISSION_RUN_SYNC;
 import static com.acmeinsurance.common.Constants.PERMISSION_VIEW;
 import static com.acmeinsurance.common.Constants.PROPERTY_SESSION;
 import static com.acmeinsurance.common.Constants.REQUESTED_WITH_VALUE;
@@ -58,6 +59,11 @@ public class Guard {
 
     public void query(final Exchange ex) {
         require(ex, PERMISSION_QUERY);
+    }
+
+    /** The Salesforce sync page: the same permission as the token of /sync/salesforce needs. */
+    public void sync(final Exchange ex) {
+        require(ex, PERMISSION_RUN_SYNC);
     }
 
     void require(final Exchange ex, final String permission) {

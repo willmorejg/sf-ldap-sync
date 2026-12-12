@@ -86,6 +86,7 @@ public class EntraObjects {
     private static final String ISSUER = "issuer";
     private static final String ISSUER_ASSIGNED_ID = "issuerAssignedId";
     private static final String BUSINESS_PHONES = "businessPhones";
+    private static final String OTHER_MAILS = "otherMails";
     private static final String CREATED_DATE_TIME = "createdDateTime";
     private static final String PASSWORD_CHANGED = "lastPasswordChangeDateTime";
     private static final String MAIL_ENABLED = "mailEnabled";
@@ -114,6 +115,26 @@ public class EntraObjects {
 
     public List<JsonNode> groups(final String filter, final int max) {
         return graph.list(GROUPS + FILTER + GraphClient.encode(filter) + "&" + SELECT + groupSelect() + TOP, max);
+    }
+
+    /** Every user of the tenant, the administrators included, with each address Entra knows them by. */
+    public List<JsonNode> usersWithAddresses() {
+        return graph.list(USERS + "?" + SELECT + userSelect() + "," + IDENTITIES + "," + OTHER_MAILS + TOP,
+                Integer.MAX_VALUE);
+    }
+
+    /** The addresses of a user from {@link #usersWithAddresses}: contact, other, and those they sign in with. */
+    public static Set<String> addresses(final JsonNode u) {
+        final Set<String> out = new LinkedHashSet<>(strings(u.path(OTHER_MAILS)));
+        if (text(u, MAIL) != null) {
+            out.add(text(u, MAIL));
+        }
+        for (final JsonNode i : u.path(IDENTITIES)) {
+            if (EMAIL_ADDRESS.equals(text(i, SIGN_IN_TYPE))) {
+                out.add(text(i, ISSUER_ASSIGNED_ID));
+            }
+        }
+        return out;
     }
 
     public JsonNode getOrNull(final String path) {

@@ -98,8 +98,10 @@ test.describe('on a phone @phone', () => {
     await expect(results).toBeInViewport();
   });
 
-  for (const path of ['/', '/people/agent', '/accounts/agencies', '/query', '/audit']) {
-    test(`no sideways scrolling on ${path}`, async ({ page, isMobile }) => {
+  for (const path of ['/', '/people/agent', '/accounts/agencies', '/query', '/audit', '/entra-migration',
+    '/salesforce-sync']) {
+    test(`no sideways scrolling on ${path}`, async ({ page, api, isMobile }) => {
+      api.me.permissions.push('run-sync');
       test.skip(!isMobile, 'phone layout only');
       await page.goto(path);
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();

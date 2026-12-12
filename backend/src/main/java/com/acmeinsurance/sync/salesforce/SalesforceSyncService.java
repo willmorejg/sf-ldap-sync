@@ -15,7 +15,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.concurrent.locks.ReentrantLock;
 
 import org.jboss.logging.Logger;
 
@@ -52,7 +51,7 @@ public class SalesforceSyncService {
     private final SalesforceReader salesforce;
     private final SyncTarget target;
 
-    private final ReentrantLock running = new ReentrantLock();
+    private final AtomicBoolean running = new AtomicBoolean();
     private final AtomicBoolean dirty = new AtomicBoolean();
     private final AtomicReference<Map<String, Object>> last = new AtomicReference<>(Map.of(JSON_STATUS, "no run yet"));
 
@@ -65,9 +64,41 @@ public class SalesforceSyncService {
 
     /** Full comparison of Salesforce against the directory. Skips if a run is in progress. */
     public Map<String, Object> fullSync() {
-        if (!running.tryLock()) {
+        if (!running.compareAndSet(false, true)) {
             return Map.of(JSON_STATUS, "skipped: a sync is already running");
         }
+        return run();
+    }
+
+    /**
+     * Starts a run and returns at once; {@link #isRunning} and {@link #lastReport} tell how it goes.
+     *
+     * @return false if one is in progress already
+     */
+    public boolean start() {
+        if (!running.compareAndSet(false, true)) {
+            return false;
+        }
+        Thread.ofVirtual().name("salesforce-sync").start(this::run);
+        return true;
+    }
+
+    public boolean isRunning() {
+        return running.get();
+    }
+
+    /** One run; the caller has set running, and this clears it. */
+    private Map<String, Object> run() {
+        try {
+            final Map<String, Object> result = compare();
+            last.set(result);
+            return result;
+        } finally {
+            running.set(false);
+        }
+    }
+
+    private Map<String, Object> compare() {
         final SyncReport r = new SyncReport(SOURCE_SALESFORCE);
         try {
             dirty.set(false);
@@ -79,14 +110,10 @@ public class SalesforceSyncService {
         } catch (final IOException | RuntimeException e) {
             LOG.error("Salesforce sync failed", e);
             r.error("sync aborted: " + e.getMessage());
-        } finally {
-            running.unlock();
         }
         r.finish();
         LOG.info(r);
-        final Map<String, Object> result = r.toMap();
-        last.set(result);
-        return result;
+        return r.toMap();
     }
 
     /** Called for each Salesforce change event; the next debounce tick runs a sync. */
@@ -97,6 +124,11 @@ public class SalesforceSyncService {
     /** Runs a sync if a change event arrived since the last one; otherwise returns null. */
     public Map<String, Object> runIfDirty() {
         return dirty.get() ? fullSync() : null;
+    }
+
+    /** Whether a run has finished since the app started: lastReport is then a report. */
+    public boolean hasRun() {
+        return !last.get().containsKey(JSON_STATUS);
     }
 
     public Map<String, Object> lastReport() {

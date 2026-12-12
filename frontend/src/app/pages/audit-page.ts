@@ -5,7 +5,7 @@ import { Api, AuditFilter, AuditRecord, LookupItem, errorMessage } from '../core
 import { Session } from '../core/session';
 import { auditCsv, auditCsvName } from './audit-csv';
 
-/** The actions EntryService records. */
+/** The actions EntryService and SyncRuns record. */
 const ACTIONS: { id: string; label: string }[] = [
   { id: 'create', label: 'Create' },
   { id: 'update', label: 'Update' },
@@ -13,6 +13,7 @@ const ACTIONS: { id: string; label: string }[] = [
   { id: 'lock', label: 'Lock' },
   { id: 'unlock', label: 'Unlock' },
   { id: 'password-reset', label: 'Password reset' },
+  { id: 'run-sync', label: 'Run sync' },
 ];
 
 /** How many records one request returns at most (the API's own maximum). */

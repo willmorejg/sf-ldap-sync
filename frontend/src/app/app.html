@@ -40,6 +40,12 @@
         @if (session.canQuery()) {
           <li><a routerLink="/query" routerLinkActive="active">Query builder</a></li>
         }
+        @if (session.canSync()) {
+          <li><a routerLink="/salesforce-sync" routerLinkActive="active">Salesforce sync</a></li>
+        }
+        @if (session.canEdit()) {
+          <li><a routerLink="/entra-migration" routerLinkActive="active">Move to Entra</a></li>
+        }
         <li><a routerLink="/audit" routerLinkActive="active">Audit log</a></li>
       </ul>
     </nav>

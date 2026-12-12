@@ -38,12 +38,12 @@ The schema follows the earlier design: `acmeUser`, `acmeAccountAccess` (holding
 | Part | State |
 |---|---|
 | `openldap/` (config LDIFs, entrypoint, Containerfile) | Loaded and exercised against a real slapd 2.6.10; `openldap/smoke-test.sh` passes 39/39 (2026-11-21, on the migrated compose volumes; 32/32 on a fresh load before the svc-directory checks) |
-| `backend/` | Built 2026-11-21 from the three apps. Java 25 / Quarkus 3.40.1 LTS (Camel 4.22). 202 tests pass (2026-12-12) against one in-memory directory (`common/testsupport/TestDirectory`, ppolicy simulated by an interceptor): sync with its trigger (on LDAP and on a fake Microsoft Graph), token service, InsureDirectory (on both as well, with Entra sign-in), shared code with the request log (20). The image build runs them (context: repo root). Run against the live stack: InsureDirectory sign-in, CRUD, ownership and CSRF refusals, query builder, audit; sync trigger 401/403/503; checked with a script and headless Chrome. Starts without Salesforce credentials and without OpenLDAP (pools open on first use) |
+| `backend/` | Built 2026-11-21 from the three apps. Java 25 / Quarkus 3.40.1 LTS (Camel 4.22). 216 tests pass (2026-12-12) against one in-memory directory (`common/testsupport/TestDirectory`, ppolicy simulated by an interceptor): sync with its trigger (on LDAP and on a fake Microsoft Graph), token service, InsureDirectory (on both as well, with Entra sign-in), shared code with the request log (20). The image build runs them (context: repo root). Run against the live stack: InsureDirectory sign-in, CRUD, ownership and CSRF refusals, query builder, audit; sync trigger 401/403/503; checked with a script and headless Chrome. Starts without Salesforce credentials and without OpenLDAP (pools open on first use) |
 | sync | `core/` compiles with `-Xlint:all`. With `SF_ENABLED=false` only CSV intake runs. Salesforce not yet exercised |
 | token service | Run end to end against real slapd 2.6.10 on 2026-11-19: reset forces a password change on the login page, claims correct, lockout blocks sign-in and refresh. OpenAPI at `/q/openapi` from annotations |
 | phpLDAPadmin (in the openldap image) | 1.2.6.7 from Ubuntu, on nginx + php8.3-fpm, port 8090 on the host. Checked 2026-11-20: admin login, entry/feature/client views, schema list, tree |
 | Container images and compose | Two services, openldap and backend, under podman-compose 1.5. Live server migrated with `2026-11-21-consolidate-backend.sh`; the `auth-keys` and `directory-data` volumes carried over |
-| `frontend/` (InsureDirectory UI) | Angular 22: builds, 16 vitest tests, 62 Playwright tests with the API mocked (`npm run e2e`, CI: `frontend.yml`) and 5 against the live stack (`npm run e2e:live`, 2026-12-01). Checked at desktop and 390px. The query builder shows Results and Java code as tabs (Results first; a run switches back); it generates Java (`pages/query-code.ts`, UnboundID or JNDI); both outputs were compiled with `-Xlint:all` and run against the live directory on 2026-11-21 |
+| `frontend/` (InsureDirectory UI) | Angular 22: builds, 16 vitest tests, 72 Playwright tests with the API mocked (`npm run e2e`, CI: `frontend.yml`) and 5 against the live stack (`npm run e2e:live`, 2026-12-01). Checked at desktop and 390px. The query builder shows Results and Java code as tabs (Results first; a run switches back); it generates Java (`pages/query-code.ts`, UnboundID or JNDI); both outputs were compiled with `-Xlint:all` and run against the live directory on 2026-11-21 |
 | Documentation | `docs/`: index, schema requirements, Mermaid sequence diagrams (2026-11-20); all diagrams render with Mermaid 11 |
 
 ## Do first
@@ -234,7 +234,10 @@ The schema follows the earlier design: `acmeUser`, `acmeAccountAccess` (holding
   mean it is gone (`revoke` retries, then fails if still listed); "already exist" comes as 400 or 409 and means done,
   but never swallow it for a user write (a taken email says it too); `RecentGroups`/`RecentPeople` must stay, or quick
   runs make duplicates and miss grants. `FakeGraph` imitates these (`searchLags`, `freezeUserReads`, `hide`,
-  `refuseRevokes`). No way yet to get a token for the trigger by hand with Entra.
+  `refuseRevokes`).
+  InsureDirectory's Salesforce sync page (2026-12-12; `SyncRuns`, `/api/sync/salesforce`) starts a run in the
+  background with the session's `run-sync` (`AuthFlow.permissions` adds it from the `sync` feature). UI paths must not
+  start with `/sync`. `sync/migration` is the read-only report before the copy (step 5; Move to Entra page).
 - Recreating only openldap under podman-compose fails while backend depends on it: remove
   backend, then openldap (`podman rm -f`), then `podman-compose up -d`. Volumes are kept.
 

@@ -17,6 +17,10 @@ The service plans and compares; a `SyncTarget` reads and writes the directory. T
 `EntraAccounts` and `EntraPeople` do the same steps on groups and users through Microsoft Graph, and the trigger
 wants Entra's access token with the `sync.run-sync` role. What differs is in [entra.md](../entra.md).
 
+InsureDirectory's **Salesforce sync** page starts the same run through `/api/sync/salesforce` (`SyncRuns`), with the
+signed-in session and the same `run-sync` permission. It answers at once and the page polls until the run ends; the
+audit log records who started it.
+
 ## Triggers
 
 Every trigger calls the same `fullSync()`. It is a complete, idempotent comparison,

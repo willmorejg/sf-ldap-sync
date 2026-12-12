@@ -102,6 +102,8 @@ curl -X POST -H "Authorization: Bearer $TOKEN" localhost:8080/sync/salesforce   
 curl -H "Authorization: Bearer $TOKEN" localhost:8080/sync/salesforce           # last report
 ```
 
+People with `run-sync` can also start it in InsureDirectory, under **Tools › Salesforce sync**.
+
 Without a valid token the trigger answers 401, and without `run-sync` 403 (both with a `WWW-Authenticate: Bearer`
 challenge). When a dry-run report looks right, set `DRY_RUN=false` and recreate `backend`.
 
@@ -535,7 +537,8 @@ token service) and Camel REST (InsureDirectory, the sync trigger) are logged ali
 through Microsoft Graph instead of OpenLDAP (`DIRECTORY=ldap`, the default). `entra/setup.sh <tenant>` prepares the
 tenant from `entra/tenant.json` and writes the `ENTRA_*` values to `.env`. People become users, accounts become nested
 security groups, features become app roles; staff sign in with an emailed code, and the query builder writes Microsoft
-Graph code. The sync then no longer updates OpenLDAP, CSV files cannot use DNs, and `/sync/salesforce` wants Entra's
+Graph code. InsureDirectory's **Move to Entra** page reports what
+would stop people in OpenLDAP from signing in there. The sync then no longer updates OpenLDAP, CSV files cannot use DNs, and `/sync/salesforce` wants Entra's
 access token. Details, setup steps and status: [docs/entra.md](docs/entra.md).
 
 ## Next steps
