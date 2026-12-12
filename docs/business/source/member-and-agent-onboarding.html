@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Member and Agent Onboarding</title>
+<meta name="claude:search" content="A business overview, with screenshots, of how staff add members, attach policies to them, add agents and link agents to agencies, agreements and books using InsureDirectory and the sample member portal. It reads like an illustrated walkthrough: a four-step route at the top, then one section per task with the real screens beside short numbered steps, and the controls behind it. Also called an onboarding guide or process overview.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a walkthrough for business colleagues, calm and exact
+   IDEA an onboarding run sheet: four stations on one route, each with its real screen
+   PICTURE the route of four tasks leading to what members and agents then see, drawn large
+   COLOUR white ground, near-black ink, the apps' own blue #1f5fbf leading, green for done
+   TYPE Space Grotesk 700 headings + Inter text
+   LAYOUT title and ask across the top, route full width beneath; then each task as steps beside its screenshot, stacked on a phone */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#10141b);--ink:light-dark(#141a24,#e8ecf2);--muted:light-dark(#5a6372,#9aa4b4);--line:light-dark(#e1e5eb,#2a313d);--blue:light-dark(#1f5fbf,#79a8ff);--blue-soft:light-dark(#e8f0fc,#17243a);--green:light-dark(#1d7a46,#5fd08f);--panel:light-dark(#f6f8fb,#161b24)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1180px;margin:0 auto}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;line-height:1.08;letter-spacing:-.02em;margin:0}
+h1{font-size:clamp(32px,4.4vw,50px);max-width:20ch}
+h2{font-size:clamp(24px,2.6vw,32px);margin-bottom:10px}
+h3{font-size:18px;margin:0 0 6px}
+p{margin:0 0 12px;max-width:68ch}
+.lede{font-size:18px;color:var(--ink);margin-top:16px;max-width:62ch}
+.note{font-size:14px;color:var(--muted)}
+.top{border-bottom:1px solid var(--line)}
+.route{list-style:none;margin:32px 0 0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;position:relative}
+.route li{position:relative;padding:58px 18px 0 0}
+.route li::before{content:"";position:absolute;top:21px;left:0;right:0;height:4px;background:var(--blue)}
+.route li:last-child::before{right:40%}
+.dot{position:absolute;top:4px;left:0;width:38px;height:38px;border-radius:50%;background:var(--bg);border:4px solid var(--blue);display:grid;place-items:center;font:700 16px "Space Grotesk",sans-serif;color:var(--blue)}
+.route h3{font-size:19px}
+.route p{font-size:15px;color:var(--muted);margin:0}
+.route .where{display:inline-block;margin-top:8px;font-size:13px;font-weight:600;color:var(--blue);background:var(--blue-soft);border-radius:4px;padding:2px 8px}
+.outcomes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:28px}
+.outcome{border:1px solid var(--line);border-left:4px solid var(--green);border-radius:6px;padding:14px 16px;background:var(--panel)}
+.outcome b{display:block;margin-bottom:2px}
+.outcome span{font-size:15px;color:var(--muted)}
+.task{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(20px,3vw,40px);align-items:start}
+.task+.task{margin-top:48px}
+.num{font:700 15px "Space Grotesk",sans-serif;color:var(--blue);margin-bottom:6px}
+ol.steps{margin:14px 0 0;padding-left:22px}
+ol.steps li{margin:6px 0;padding-left:4px}
+figure{margin:0}
+figure a{display:block;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#fff}
+figure img{display:block;width:100%;height:auto}
+figcaption{font-size:14px;color:var(--muted);margin-top:8px}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.alt{background:var(--panel);border-block:1px solid var(--line)}
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:10px 14px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;color:var(--muted);font-size:14px}
+tr:last-child td{border-bottom:0}
+.controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(15em,1fr));gap:20px 28px;margin-top:20px}
+.controls div{border-top:3px solid var(--blue);padding-top:12px}
+.controls p{font-size:15px;margin:0}
+footer .wrap{font-size:14px;color:var(--muted)}
+@media(max-width:860px){.task{grid-template-columns:minmax(0,1fr)}.route{grid-template-columns:minmax(0,1fr)}.route li{padding:0 0 22px 56px}.route li::before{top:0;bottom:0;left:17px;right:auto;width:4px;height:auto}.route li:last-child::before{bottom:auto;height:20px}.dot{top:0}.outcomes,.pair{grid-template-columns:minmax(0,1fr)}}
+@media print{.num{break-after:avoid}:root{color-scheme:light}body{font-size:15px}.band{padding-block:18px}.task{grid-template-columns:minmax(0,1fr);gap:14px}.task>div:first-child p{max-width:none}.task>figure{width:78%}figure,.outcome,.controls div,.route li,tr,.scroll{break-inside:avoid}h2,h3{break-after:avoid}.task+.task{margin-top:30px}figure a{text-decoration:none}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:8px 8px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}.stack td{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:10px;border:0;padding:4px 10px}.stack td::before{content:attr(data-l);color:var(--muted);font-weight:600}}
+</style>
+</head>
+<body>
+
+<header class="band top"><div class="wrap">
+  <h1>Members, policies and agents set up from two screens, by business staff</h1>
+  <p class="lede">A customer service representative adds a member, gives them their policies, adds an agent and links the agent to an agency, an agreement or a book, all from web forms and with no IT request. The member sees their policies at their next sign-in.</p>
+  <ol class="route" aria-label="The four tasks">
+    <li><span class="dot">1</span><h3>Add a member</h3><p>One form: name, contact details, mailing address.</p><span class="where">InsureDirectory</span></li>
+    <li><span class="dot">2</span><h3>Attach policies</h3><p>Policy numbers on the member, one per line; details in the portal.</p><span class="where">InsureDirectory + portal</span></li>
+    <li><span class="dot">3</span><h3>Add an agent</h3><p>One form, or automatically from Salesforce.</p><span class="where">InsureDirectory</span></li>
+    <li><span class="dot">4</span><h3>Link to accounts</h3><p>Type a name, pick the agency, agreement or book.</p><span class="where">InsureDirectory</span></li>
+  </ol>
+  <div class="outcomes">
+    <div class="outcome"><b>The member signs in and sees their policies</b><span>Only theirs: the portal shows a policy only when the member's own record lists it.</span></div>
+    <div class="outcome"><b>The agent signs in with access to their accounts</b><span>Applications read the agencies, agreements and books they were linked to from the directory.</span></div>
+  </div>
+</div></header>
+
+<section class="band"><div class="wrap">
+  <article class="task" id="member">
+    <div>
+      <div class="num">Task 1</div>
+      <h2>A new member takes one form</h2>
+      <p>In InsureDirectory, under <b>Members</b>, choose <b>New member</b>. The form asks only for what the business uses.</p>
+      <ol class="steps">
+        <li>Enter a user name (their sign-in name), first and last name.</li>
+        <li>Add their email address. It must be their own, because it is what they sign in with.</li>
+        <li>Add phone and mailing address. State codes and ZIP codes are tidied and checked as you save.</li>
+        <li>Choose <b>Create member</b>.</li>
+        </ol>
+      <p>That is all: there is no password to hand over. The member signs in with a one-time code sent to their email.</p>
+    </div>
+    <div class="pair">
+      <figure><a href="shots/02-new-member.png"><img src="shots/02-new-member.png" alt="The New member form in InsureDirectory, filled in for Jordan Lee with address and two policy numbers" loading="lazy"></a><figcaption>The member form, filled in.</figcaption></figure>
+      <figure><a href="shots/04-member-saved.png"><img src="shots/04-member-saved.png" alt="The saved member record for Jordan Lee, with the sign-in status Active and a Lock button" loading="lazy"></a><figcaption>Saved, and ready to sign in.</figcaption></figure>
+    </div>
+  </article>
+
+  <article class="task" id="policies">
+    <div>
+      <div class="num">Task 2</div>
+      <h2>Policies are a list on the member's record</h2>
+      <p>The <b>Policy numbers</b> field on the same form holds every policy the member may see, one per line. Adding a policy later is the same: open the member, add a line, save.</p>
+      <p>The policy details (product, term, premium, coverages) live in the member portal's own records. Staff who hold the <b>tester</b> permission keep them under <b>Manage policies</b>.</p>
+      <ol class="steps">
+        <li>Choose <b>Add a policy</b>.</li>
+        <li>Enter the number, product, insured, status, term and premium.</li>
+        <li>List the coverages with limit and deductible, then choose <b>Add policy</b>.</li>
+      </ol>
+    </div>
+    <div class="pair">
+      <figure><a href="shots/10-add-policy.png"><img src="shots/10-add-policy.png" alt="The Add a policy form in the member portal with a homeowners policy and two coverages" loading="lazy"></a><figcaption>Policy details, entered once.</figcaption></figure>
+      <figure><a href="shots/11-policies-list.png"><img src="shots/11-policies-list.png" alt="The Manage policies list with both new policies for Jordan Lee and a Policy added notice" loading="lazy"></a><figcaption>Every policy on one list, with Edit and Delete.</figcaption></figure>
+    </div>
+  </article>
+
+  <article class="task" id="member-view">
+    <div>
+      <div class="num">Result</div>
+      <h2>The member sees exactly their policies</h2>
+      <p>The member enters their email address, then the one-time code sent to it. They then see the two policies and their contact details, nothing else. Asking for another member's policy number is refused.</p>
+      <p class="note">Changes to an existing member reach the portal at their next sign-in, or within about 90 minutes for someone already signed in.</p>
+    </div>
+    <div class="pair">
+      <figure><a href="shots/13-entra-sign-in.png"><img src="shots/13-entra-sign-in.png" alt="The Microsoft Entra sign-in page of the sample insurer, asking for an email address" loading="lazy"></a><figcaption>Signing in: an email address, then the code sent to it.</figcaption></figure>
+      <figure><a href="shots/14-member-policies.png"><img src="shots/14-member-policies.png" alt="My policies page in the member portal listing a homeowners and a personal auto policy and the member's contact details" loading="lazy"></a><figcaption>Their policies and contact details.</figcaption></figure>
+    </div>
+  </article>
+</div></section>
+
+<section class="band alt"><div class="wrap">
+  <article class="task" id="agent">
+    <div>
+      <div class="num">Task 3</div>
+      <h2>Agents come from Salesforce, or from one form</h2>
+      <p>Agents and brokers held in Salesforce are created and kept up to date by the nightly synchronisation, with their agency already linked. For anyone outside Salesforce, <b>Agents › New agent</b> is the same form as for a member, with a job title and account access instead of policy numbers.</p>
+      <p class="note">Fields that Salesforce maintains are locked in InsureDirectory, so the two never disagree.</p>
+    </div>
+    <figure><a href="shots/07-agent-created.png"><img src="shots/07-agent-created.png" alt="A saved agent record, Marcus Grant, account manager, with two account access chips" loading="lazy"></a><figcaption>A saved agent with an agreement and a book attached.</figcaption></figure>
+  </article>
+
+  <article class="task" id="accounts">
+    <div>
+      <div class="num">Task 4</div>
+      <h2>Linking an agent to accounts is a search box</h2>
+      <p>In <b>Account access</b>, type part of a name or number. Agencies, agreements and books that match appear together, each labelled, and a click adds it. No codes or paths to type.</p>
+      <ol class="steps">
+        <li>Type, for example, <i>Smoky</i>.</li>
+        <li>Pick the agency, an agreement or a single book.</li>
+        <li>Add more, or remove one with its ×, then save.</li>
+      </ol>
+    </div>
+    <figure><a href="shots/05-agent-picker.png"><img src="shots/05-agent-picker.png" alt="The Account access field with Smoky typed and three matches: an agency, an agreement and a book" loading="lazy"></a><figcaption>One search finds the agency, its agreement and its book.</figcaption></figure>
+  </article>
+
+  <div class="task" style="margin-top:40px">
+    <div>
+      <h3>How much each link covers</h3>
+      <p>Accounts form a tree: an agency holds agreements, an agreement holds books. A link covers everything under it.</p>
+      <div class="scroll"><table class="stack">
+        <thead><tr><th>Link the agent to</th><th>They work with</th><th>Typical use</th></tr></thead>
+        <tbody>
+          <tr><td data-l="Link to">An agency</td><td data-l="Works with">Every agreement and book in it</td><td data-l="Use">Producers and principals</td></tr>
+          <tr><td data-l="Link to">An agreement</td><td data-l="Works with">That contract and its books</td><td data-l="Use">Product-line specialists</td></tr>
+          <tr><td data-l="Link to">A book</td><td data-l="Works with">That one portfolio</td><td data-l="Use">Account managers, service staff</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+    <figure><a href="shots/08-account-tree.png"><img src="shots/08-account-tree.png" alt="The Agencies, agreements and books browser with Smoky Agency, its agreement 3456 and book 1234 open" loading="lazy"></a><figcaption>The same tree in <b>Agencies &amp; books</b>: agency, agreement, book.</figcaption></figure>
+  </div>
+</div></section>
+
+<section class="band"><div class="wrap">
+  <h2>Controls that come with it</h2>
+  <p>Making these tasks easy does not loosen control. Each of these is built in, not a procedure to remember.</p>
+  <div class="controls">
+    <div><h3>Who may change what</h3><p>Only staff given the directory permission can open InsureDirectory forms, and only those with the tester permission can change policy details.</p></div>
+    <div><h3>Every change recorded</h3><p>The audit log lists who created, changed or locked what, and when. It can be filtered and exported to a spreadsheet.</p></div>
+    <div><h3>No passwords</h3><p>Nobody has a password to forget, share or reset. Staff can lock a person, which blocks their sign-in at once.</p></div>
+    <div><h3>One source per record</h3><p>Records owned by Salesforce or the file feeds are protected from hand edits, so a later synchronisation never undoes or fights a change.</p></div>
+  </div>
+  <figure style="margin-top:28px"><a href="shots/09-audit.png"><img src="shots/09-audit.png" alt="The audit log listing the member and agent creations and a policy change made by demo.csr" loading="lazy"></a><figcaption>The audit log after this walkthrough: a member and two agents created, then a policy added to the member.</figcaption></figure>
+</div></section>
+
+<footer class="band top" style="border-top:1px solid var(--line);border-bottom:0"><div class="wrap">
+  <p>Screens from 10 and 12 December 2026: InsureDirectory, the Microsoft Entra sign-in page of the test tenant, and the Insure sample member portal, a demonstration app. People, policies and agencies shown are sample data; the saved records and the audit log were captured on a test copy of InsureDirectory.</p>
+</div></footer>
+</body>
+</html>

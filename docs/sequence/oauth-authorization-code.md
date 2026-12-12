@@ -1,5 +1,8 @@
 # OAuth: authorization code with PKCE
 
+> **OpenLDAP only** (`DIRECTORY=ldap`). On Microsoft Entra ID, Entra signs people in and issues the tokens:
+> [entra-sign-in.md](entra-sign-in.md). This flow goes away with OpenLDAP.
+
 The flow for browser and single-page applications (for example the public sample
 client `demo-spa`). It follows RFC 6749 section 4.1 with PKCE (RFC 7636), and only
 `S256` is accepted. There is no consent screen, because every client is an Acme

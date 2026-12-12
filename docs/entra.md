@@ -1,11 +1,13 @@
 # Microsoft Entra ID as the directory (`DIRECTORY=entra`)
 
-Branch `feat/use-entra`. Entra ID replaces OpenLDAP as the directory and, from step 3, as the sign-in service. The
-backend reaches it through [Microsoft Graph](https://learn.microsoft.com/graph/overview), Microsoft's web API for
-Entra. Entra has no LDAP on its free tier and cannot load our LDIF schema, so Graph is the way in, and the
-LDIF content is mapped onto Entra's own objects below.
+Entra ID replaces OpenLDAP as the directory and as the sign-in service. The backend reaches it through
+[Microsoft Graph](https://learn.microsoft.com/graph/overview), Microsoft's web API for Entra. Entra has no LDAP on its
+free tier and cannot load our LDIF schema, so Graph is the way in, and the LDIF content is mapped onto Entra's own
+objects below.
 
-`DIRECTORY=ldap` (the default) keeps everything on OpenLDAP, so both run side by side while the move happens.
+The move is not finished: the people and accounts in OpenLDAP have not been copied, so `DIRECTORY=ldap` is still the
+default when nothing is set, and both can be run from the same code. They do not share data: a change made in one does
+not reach the other.
 
 ## Plan and status
 
@@ -15,7 +17,7 @@ LDIF content is mapped onto Entra's own objects below.
 | 2 | `DIRECTORY=ldap\|entra` for InsureDirectory (people, accounts, grants, lock, reset), the Salesforce sync and the CSV intake | Done for InsureDirectory: tested against a fake Graph, and run live against the tenant on 2026-12-11 (agency › agreement › book, member with policies, agent with grants, grant changes, lookup, lock, unlock, reset; 11/11 checks). The Salesforce sync, its trigger and the CSV intake: tested against a fake Graph, and run live against the tenant on 2026-12-12 with made-up Salesforce records and CSV files; no real Salesforce org yet |
 | 3 | Sign-in through Entra for InsureDirectory and insure-ldap-sample: Entra issues the tokens, people sign in with an emailed one-time code | InsureDirectory: signed in for real with an emailed code on 2026-12-11. insure-ldap-sample: a member added in InsureDirectory signed in and saw their policies on 2026-12-12 |
 | 4 | Query builder and code generator for Graph (feature lookups to plug into apps) | Built. Every kind of generated code compiled and run against the tenant on 2026-12-12 (15 combinations, plus the token check with local tokens) |
-| 5 | Migration job: OpenLDAP to Entra | The report is built and was run on 2026-12-12; the copy itself is not started |
+| 5 | Migration job: OpenLDAP to Entra | The report is built and was run on 2026-12-12: none of the 11 people are ready, all having placeholder or local email addresses. The copy itself is not started |
 | 6 | Retire OpenLDAP, phpLDAPadmin and the token service | Not started |
 
 ## Which tenant, and what is free
@@ -37,13 +39,14 @@ name (`uid@domain`).
 | `givenName`, `sn`, `cn`, `mail`, `telephoneNumber`, `mobile`, `street`, `l`, `st`, `postalCode`, `title`, `employeeNumber`, `departmentNumber` | `givenName`, `surname`, `displayName`, `mail`, `businessPhones`, `mobilePhone`, `streetAddress`, `city`, `state`, `postalCode`, `jobTitle`, `employeeId`, `department` | Graph's own user properties |
 | `uid`, `displayName`, `acmeUserType`, `acmeAddressLine2`, `acmePolicyNumber` (several values), `acmeDeactivated`, `acmeSalesforceId`, `acmeSource` | Directory extensions on users | Named `extension_<api app ID>_<name>`, owned by acme-insurance-api |
 | Agencies, agreements, books, clients, underwriting companies | Security groups | `acmeAccountLevel` (agency, agreement, book, client, underwriting-company), `cn` (the account number), `acmeSalesforceId`, `acmeSource` as group extensions. An agreement is a member of its agency, a book of its agreement |
-| An agreement's `acmeUnderwritingCompanyDN` | Group extension holding the company group's ID | |
-| `acmeAccountDN` (account grants) | Membership of the account's group | Deleting a group drops its members, as refint did |
+| An agreement's `acmeUnderwritingCompanyDN` | Group extension holding the company group's ID | Nothing clears it when the company is deleted, as refint did: the agreement keeps the old ID until another company is picked |
+| `acmeAccountDN` (account grants) | Membership of the account's group | Deleting a group drops its members, as refint did. Not in tokens: applications ask Graph |
 | Features and permissions (`ou=features`) | App roles of acme-insurance-api: `feature.permission`, or the feature alone when it has none (`tester`) | Defined in `entra/tenant.json`, read-only in InsureDirectory |
 | `acmeFeatureDN` (feature grants) | App role assignments | Granting a feature assigns all its roles; InsureDirectory shows the feature when all are held |
 | Lock (`pwdAccountLockedTime`) | `accountEnabled: false` | |
-| Password reset (`userPassword` + `pwdReset`) | `passwordProfile` with `forceChangePasswordNextSignIn` | |
-| ppolicy (lockout, history, per-type rules) | Entra's built-in password rules and smart lockout | One policy for everyone |
+| Passwords, resets and ppolicy (`userPassword`, `pwdReset`, lockout, history) | None: a one-time code by email | Graph wants a password for a new user, so the backend sets a random one that nobody sees |
+| OAuth clients (`ou=oauth-clients`) | App registrations | `clientApps` in `entra/tenant.json` |
+| Service accounts and ACLs (svc-sync, svc-directory, svc-auth) | One app registration, acme-directory-backend, with Graph permissions | The sync and InsureDirectory are no longer kept apart by the directory |
 | Constraint overlay (allowed user types, ZIP format, feature DNs) | The backend's own checks (`EntryRules`, `MailingAddress`, the Entra store) | |
 | `entryUUID` (the token's `sub`) | The user's object ID | |
 
@@ -66,7 +69,7 @@ Entra object IDs instead of base64url DNs, and features are `feature:<name>`.
    It prints a device code: open the address it shows, enter the code and sign in as the tenant's administrator.
    The sign-in is kept in the `entra-az-cli` podman volume for re-runs.
 3. **Switch the backend** when you want it on Entra: `DIRECTORY=entra` in `.env`, then rebuild and recreate the
-   backend container. `DIRECTORY=ldap` switches back.
+   backend container. `DIRECTORY=ldap` switches back. In insure-ldap-sample, set `SAMPLE_AUTH=entra`.
 
 What the setup creates (all named in `entra/tenant.json`):
 
@@ -122,6 +125,16 @@ The apps:
 - **insure-ldap-sample**: `SAMPLE_AUTH=entra` reads Entra's discovery document, asks for the same scope, and checks
   tokens of type `JWT` for acme-insurance-api. It reads `uid`, `roles` (as features: `tester` and `feature.permission`),
   `policies` (a list or one string) and the flat address claims.
+
+**Lifetimes.** Entra's access tokens last
+[60 to 90 minutes](https://learn.microsoft.com/entra/identity-platform/configurable-token-lifetimes) by default, against
+15 minutes for the token service's. Both apps refresh a token shortly before it expires, and only then does a changed
+grant or a lock reach someone who is already signed in. Signing in anew always uses the current state. If 90 minutes is
+too long, Entra allows a shorter lifetime through a token lifetime policy; the setup does not set one.
+
+**Accounts are not in the token.** Read them from Graph (step 4). Features and policies are.
+
+The flow as a diagram: [sequence/entra-sign-in.md](sequence/entra-sign-in.md).
 
 A staff member created through Graph with an email identity signs in with the one-time code (2026-12-11).
 A member added in InsureDirectory signs in to insure-ldap-sample the same way and sees their policies, so the

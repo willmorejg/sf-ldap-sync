@@ -1,5 +1,8 @@
 # OAuth: refresh token
 
+> **OpenLDAP only** (`DIRECTORY=ldap`). On Microsoft Entra ID, Entra signs people in and issues the tokens:
+> [entra-sign-in.md](entra-sign-in.md). This flow goes away with OpenLDAP.
+
 Refresh tokens are stateless JWTs (`typ rt+jwt`, audience = the issuer), signed
 with the same key as access tokens. They are issued only to **confidential**
 clients that are allowed the `refresh_token` grant. Public clients such as

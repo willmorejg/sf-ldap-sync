@@ -1,5 +1,9 @@
 # OpenLDAP container startup
 
+> **OpenLDAP only.** With `DIRECTORY=entra` nothing signs in against this container, but it still has to run: the
+> backend waits for it, and the Move to Entra page reads it. The Entra tenant is prepared by `entra/setup.sh` instead
+> ([entra.md](../entra.md)).
+
 What `openldap/entrypoint.sh` does when the container starts, and how the other
 services wait for it. On first start, the configuration and the directory tree are
 built offline with `slapadd`. Later starts reuse the volumes as they are.

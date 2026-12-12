@@ -1,8 +1,10 @@
-# LDAP Schema Structure
+# Directory Definition
 
 ## Overview
 
-This schema defines user roles, access permissions, and organizational hierarchy for the Acme Insurance insurance platform. It enables fine-grained access control across different user types and organizational levels, ensuring each user can access only the policies, agreements, and accounts appropriate to their role.
+This document defines user roles, access permissions, and organizational hierarchy for the Acme Insurance insurance platform. It enables fine-grained access control across different user types and organizational levels, ensuring each user can access only the policies, agreements, and accounts appropriate to their role.
+
+**Where it is stored.** The directory is Microsoft Entra ID. It replaces OpenLDAP, for which this document was first written (hence its file name); OpenLDAP stays until the move is finished. The user types, roles and rules below are the same in both. Names such as `acmeUserType` are the attribute names the code uses for both directories; [Storage in Microsoft Entra ID](#storage-in-microsoft-entra-id) says what each becomes in Entra, and [Storage in OpenLDAP](#storage-in-openldap) describes the LDAP schema.
 
 ---
 
@@ -10,7 +12,7 @@ This schema defines user roles, access permissions, and organizational hierarchy
 
 **For Business Audiences:** Start with [User Types](#user-types), [Organizational Hierarchy](#organizational-hierarchy), and [Common Scenarios](#common-scenarios-user-types--roles-in-action).
 
-**For Technical Audiences:** Start with [User Types](#user-types) for context, then see [Schema Implementation & Technical Details](#schema-implementation--technical-details), [Quick Reference](#quick-reference-access-pattern-by-role), and [Data Synchronization](#data-synchronization).
+**For Technical Audiences:** Start with [User Types](#user-types) for context, then see [Storage in Microsoft Entra ID](#storage-in-microsoft-entra-id), [Quick Reference](#quick-reference-access-pattern-by-role), and [Data Synchronization](#data-synchronization).
 
 **For Everyone:** [Roles](#roles) and [Glossary](#glossary) provide reference material.
 
@@ -25,15 +27,13 @@ This schema defines user roles, access permissions, and organizational hierarchy
   - [Technical Implementation](#technical-implementation)
 - [Organizational Hierarchy](#organizational-hierarchy) — Account structure (agencies, agreements, books)
 - [Policies](#policies) — How policies link users to coverage
-- [Schema Implementation & Technical Details](#schema-implementation--technical-details) — LDAP schema, attributes, access rules
-  - [Object Classes](#object-classes)
-  - [Key Attributes](#key-attributes)
-  - [Access Control Rules (Technical)](#access-control-rules-technical)
+- [Storage in Microsoft Entra ID](#storage-in-microsoft-entra-id) — Users, groups, app roles, tokens, access rules
+- [Storage in OpenLDAP](#storage-in-openldap) — The former directory: object classes, attributes, OAuth clients, access rules
 - [Quick Reference](#quick-reference-access-pattern-by-role) — At-a-glance access patterns
 - [Data Synchronization](#data-synchronization) — How data flows into the directory
 - [Security & Compliance](#security--compliance) — Design principles
 - [Common Scenarios](#common-scenarios-user-types--roles-in-action) — Real-world examples
-- [Summary Table](#summary-table-when-ldap-is-read-vs-modified) — LDAP operations matrix
+- [Summary Table](#summary-table-when-the-directory-is-read-vs-modified) — Directory operations matrix
 - [Glossary](#glossary) — Term definitions
 
 ---
@@ -52,9 +52,8 @@ The system supports four distinct user types, each with different access pattern
 - Never have administrative privileges
 
 **Technical Profile:**
-- **Object Class:** `acmeUser` (auxiliary: `acmeMemberAccess`)
 - **User Type Identifier:** `acmeUserType=member`
-- **Access Grants:** `acmeMemberAccess` (holds `acmePolicyNumber` values)
+- **Access Grants:** `acmePolicyNumber` (one value per policy)
 - **Source:** Typically CSV import or manual provisioning; never from Salesforce
 - **External Only:** No internal network access
 
@@ -79,9 +78,8 @@ The system supports four distinct user types, each with different access pattern
 - May work for a brokerage, MGA, or directly represent Acme Insurance
 
 **Technical Profile:**
-- **Object Class:** `acmeUser` (auxiliary: `acmeAccountAccess`)
 - **User Type Identifier:** `acmeUserType=agent`
-- **Access Grants:** `acmeAccountDN` (holds DNs of agencies, agreements, and books)
+- **Access Grants:** `acmeAccountDN` (agencies, agreements, and books; in Entra, membership of their groups)
 - **Source:** Salesforce sync (via Salesforce User records); can be supplemented manually
 - **External Only:** Remote/field access; no internal network requirement
 
@@ -107,12 +105,11 @@ The system supports four distinct user types, each with different access pattern
 - May work in customer service, claims, underwriting, compliance, finance, or operations
 - Access determined by job function and responsibility
 - May need access to company-wide systems, regional data, or specific accounts
-- Authentication via corporate credentials
+- Sign in with a one-time code sent to their email address, like everyone else in Entra
 
 **Technical Profile:**
-- **Object Class:** `acmeUser` (auxiliary: `acmeFeatureAccess`; optionally `acmeAccountAccess`)
 - **User Type Identifier:** `acmeUserType=internal`
-- **Access Grants:** `acmeFeatureDN` (primary: holds feature/role DNs); optionally `acmeAccountDN` (secondary scoping)
+- **Access Grants:** `acmeFeatureDN` (primary: features and permissions; in Entra, app roles); optionally `acmeAccountDN` (secondary scoping)
 - **Source:** Manual provisioning or CSV import; never from Salesforce
 - **Network Scope:** Internal corporate network (may also access externally via VPN/secure link)
 
@@ -138,7 +135,6 @@ The system supports four distinct user types, each with different access pattern
 - Ad-hoc users with time-limited access
 
 **Technical Profile:**
-- **Object Class:** `acmeUser` (auxiliary: flexible—`acmeFeatureAccess`, `acmeAccountAccess`, or `acmeMemberAccess`)
 - **User Type Identifier:** `acmeUserType=other`
 - **Access Grants:** Flexible; determined case-by-case during onboarding
 - **Source:** Manual provisioning; can migrate from CSV
@@ -163,14 +159,15 @@ The system supports four distinct user types, each with different access pattern
 | Aspect | User Type | Role |
 |---|---|---|
 | **Determines** | Access scope (who can see what) | Capabilities (what can be done) |
-| **Stored In LDAP** | `acmeUserType` attribute | `acmeFeatureDN` attribute (feature grants) |
+| **Stored in Entra** | `acmeUserType` extension on the user | App role assignments |
+| **Stored in OpenLDAP** | `acmeUserType` attribute | `acmeFeatureDN` attribute (feature grants) |
 | **Example** | `member`, `agent`, `internal`, `other` | `csr`, `underwriter`, `claims-adjuster`, `auditor` |
 | **Hierarchy** | Mutually exclusive (one per user) | Multi-valued (user can hold multiple roles) |
 | **Managed By** | Provisioning flow (sync, CSV, manual) | Application configuration or manual grant |
 
 ### Common Roles
 
-The following are typical roles for Acme Insurance systems. Applications define exactly which roles they support and what permissions each provides:
+The following are typical roles for Acme Insurance systems. Applications define exactly which roles they support and what permissions each provides. In Entra a role is an app role of acme-insurance-api, so a new one is added to `entra/tenant.json` first; the roles below are examples and are not all defined there:
 
 #### Customer Service Representative (CSR)
 
@@ -186,11 +183,7 @@ The following are typical roles for Acme Insurance systems. Applications define 
 
 **Access Scoping:** Often scoped to specific agencies or regions
 
-**Example Implementation (LDAP):**
-```
-acmeFeatureDN: cn=csr,ou=features,o=acmeinsurance
-acmeAccountDN: cn=west-region,ou=agencies,o=acmeinsurance  (optional scope)
-```
+**Example:** app role `csr`; member of the group of the `west-region` agency (optional scope).
 
 ---
 
@@ -207,11 +200,7 @@ acmeAccountDN: cn=west-region,ou=agencies,o=acmeinsurance  (optional scope)
 
 **Access Scoping:** May be scoped by product line (agreement) or region
 
-**Example Implementation (LDAP):**
-```
-acmeFeatureDN: cn=underwriter,ou=features,o=acmeinsurance
-acmeAccountDN: cn=commercial-auto,ou=agreements,cn=west-region,ou=agencies,o=acmeinsurance
-```
+**Example:** app role `underwriter`; member of the group of the `commercial-auto` agreement in the `west-region` agency.
 
 ---
 
@@ -228,11 +217,7 @@ acmeAccountDN: cn=commercial-auto,ou=agreements,cn=west-region,ou=agencies,o=acm
 
 **Access Scoping:** Typically scoped by region or claim type
 
-**Example Implementation (LDAP):**
-```
-acmeFeatureDN: cn=claims-adjuster,ou=features,o=acmeinsurance
-acmeAccountDN: cn=west-region,ou=agencies,o=acmeinsurance
-```
+**Example:** app role `claims-adjuster`; member of the group of the `west-region` agency.
 
 ---
 
@@ -248,11 +233,7 @@ acmeAccountDN: cn=west-region,ou=agencies,o=acmeinsurance
 
 **Access Scoping:** Typically no account scoping (org-wide access)
 
-**Example Implementation (LDAP):**
-```
-acmeFeatureDN: cn=compliance-officer,ou=features,o=acmeinsurance
-(no acmeAccountDN scoping)
-```
+**Example:** app role `compliance-officer`; no account grants.
 
 ---
 
@@ -269,11 +250,7 @@ acmeFeatureDN: cn=compliance-officer,ou=features,o=acmeinsurance
 
 **Access Scoping:** May be scoped by agency or business unit
 
-**Example Implementation (LDAP):**
-```
-acmeFeatureDN: cn=finance-manager,ou=features,o=acmeinsurance
-acmeAccountDN: cn=partner-agencies,ou=agencies,o=acmeinsurance  (optional)
-```
+**Example:** app role `finance-manager`; member of the group of the `partner-agencies` agency (optional).
 
 ---
 
@@ -281,16 +258,16 @@ acmeAccountDN: cn=partner-agencies,ou=agencies,o=acmeinsurance  (optional)
 
 **Internal Users + Roles:**
 - Roles define what an internal employee can do
-- Roles are stored as `acmeFeatureDN` grants
+- Roles are stored as app role assignments (`acmeFeatureDN` grants in OpenLDAP)
 - Example: Internal user Jane has role "CSR" → can perform CSR actions in the application
 
 **Agent Users + Roles:**
-- Agents rarely hold explicit "role" grants; their access is scoped by `acmeAccountDN` (which books they access)
+- Agents rarely hold explicit "role" grants; their access is scoped by their account grants (which books they access)
 - Agents implicitly have an "agent" capability set (quote, issue, service policies)
 - Special agents (e.g., underwriters, compliance agents) may hold additional feature grants
 
 **Member Users + Roles:**
-- Members do not hold roles; they have policy grants (`acmeMemberAccess`)
+- Members do not hold roles; they have policy grants (`acmePolicyNumber`)
 - Member capabilities are static: view policy, update contact info, file claim (no RBAC variation)
 
 **Other Users + Roles:**
@@ -299,30 +276,16 @@ acmeAccountDN: cn=partner-agencies,ou=agencies,o=acmeinsurance  (optional)
 
 ### Technical Implementation
 
-**LDAP Storage:**
-- Features (roles) are stored as entries under `ou=features,o=acmeinsurance`
-- Each feature has a DN, e.g., `cn=csr,ou=features,o=acmeinsurance`
-- Users hold grants via `acmeFeatureDN` multi-valued attribute
-- Example:
-  ```
-  dn: uid=jane.smith,ou=people,ou=internal,o=acmeinsurance
-  acmeFeatureDN: cn=csr,ou=features,o=acmeinsurance
-  acmeFeatureDN: cn=trainer,ou=features,o=acmeinsurance
-  acmeAccountDN: cn=west-region,ou=agencies,o=acmeinsurance
-  ```
+**Storage:** features are app roles of the app registration acme-insurance-api, and a grant is an assignment of that role to a user. The role's value is `feature.permission`, or the feature alone when it has no permissions (`tester`).
 
 **Application Enforcement:**
-- Applications read `acmeFeatureDN` values from the user's LDAP entry at login
-- Application checks feature DN against its access control list (ACL) for each operation
-- Example: When Jane clicks "Approve Policy," the app checks if `cn=underwriter,ou=features,o=acmeinsurance` is in her `acmeFeatureDN` list
-- Applications may also read `acmeAccountDN` and enforce geographic/organizational scoping
+- Entra puts a person's roles in the `roles` claim of the access token; the application verifies the token and reads the claim
+- The application checks the role for each operation. Example: when Jane clicks "Approve Policy," the app checks that `roles` contains `underwriting.approve-policies`
+- Account grants are not in Entra's tokens. An application that scopes by account asks Microsoft Graph for the person's **direct** group memberships, then for the accounts below them
 
-**No Automatic Enforcement in LDAP:**
-- LDAP directory stores role grants; it does not enforce them
-- Applications are responsible for checking `acmeFeatureDN` values and denying unauthorized actions
-- This design allows applications to evolve role definitions without changing the directory schema
-
----
+**No Automatic Enforcement in the Directory:**
+- The directory stores grants; applications check them and deny unauthorized actions
+- A new app role needs `entra/tenant.json` and a run of `entra/setup.sh`, and the applications that use it
 
 ---
 
@@ -349,24 +312,17 @@ A broker or managing general agent (MGA) representing the top level of the organ
 A contract or product line within an agency (e.g., "Commercial Auto," "Workers Compensation"). One agency typically has multiple agreements. Agreements are synced from Salesforce Account records (Agreement record type) and are linked to agencies via `ParentId`.
 
 Each agreement may name its **underwriting company** in `acmeUnderwritingCompanyDN`
-(single-valued). The value is the DN of an `acmeUnderwritingCompany` entry, kept in the
-directory like the account hierarchy:
+(single-valued, agreements only). The companies, such as Big Insurance UW Co, are entries of their
+own, maintained by hand in InsureDirectory; the backend accepts only one that exists. The
+Salesforce sync sets an agreement's company when `sync.accounts.underwriting-company-field` is
+configured, and otherwise leaves it alone.
 
-```
-ou=underwritingCompanies,dc=acmeinsurance,dc=com
-├── cn=Big Insurance UW Co
-└── cn=Second Mutual Underwriters
-```
-
-The companies are maintained by hand (InsureDirectory as svc-directory, or cn=admin and
-phpLDAPadmin), and are readable by svc-sync and svc-auth. The constraint overlay accepts only DNs of companies directly under
-`ou=underwritingCompanies`. Refint rewrites the value when a company is renamed, and
-removes it when the company is deleted. The schema allows the attribute only on agreements.
-The Salesforce sync sets it from an agreement field when
-`sync.accounts.underwriting-company-field` is configured, and otherwise leaves it alone.
-Access tokens carry it in `accounts.underwriting_companies`, a map from agreement path to company `cn`. The map
-covers every agreement the user's grants reach: held agreements, the agreement above a held book, and the
-agreements directly under a held agency.
+- **In Entra** a company is a security group, and the agreement's group holds its ID. The company is not in the
+  token. Nothing clears the ID when a company is deleted, so pick another company on its agreements first.
+- **In OpenLDAP** a company is an `acmeUnderwritingCompany` entry under `ou=underwritingCompanies`. The constraint
+  overlay accepts only those, and refint follows a rename or delete. The token service's tokens carry the companies in
+  `accounts.underwriting_companies`, a map from agreement path to company `cn`, covering held agreements, the
+  agreement above a held book, and the agreements directly under a held agency.
 
 ### Book
 
@@ -374,7 +330,7 @@ A portfolio of policies within an agreement (e.g., "2024 Commercial Auto - North
 
 ### Client
 
-A client account represents an internal business entity or partner organization managed outside the Salesforce hierarchy (e.g., third-party administrators, affiliate partners, or carrier entities). Clients live under `ou=clients,ou=accounts` and are not part of the agency > agreement > book tree. They are created and managed manually or through CSV import, not from Salesforce. Clients use `acmeClientAccount` object class.
+A client account represents an internal business entity or partner organization managed outside the Salesforce hierarchy (e.g., third-party administrators, affiliate partners, or carrier entities). Clients are not part of the agency > agreement > book tree. They are created by hand in InsureDirectory, not from Salesforce.
 
 ---
 
@@ -397,33 +353,137 @@ A client account represents an internal business entity or partner organization 
 
 ## Features and Permissions
 
-**Definition:** Features are application capabilities grouped hierarchically. Features organize permissions, and both can be granted to users via `acmeFeatureDN`.
+**Definition:** Features are application capabilities grouped hierarchically. Features organize permissions, and both can be granted to users.
 
 ### Feature Hierarchy
 
-Features live in a tree under `ou=features,dc=acmeinsurance,dc=com`:
-
 ```
-ou=features
-├── cn=quoting
-│   ├── cn=read-quotes
-│   └── cn=write-quotes
-├── cn=claims
-│   ├── cn=view-claims
-│   ├── cn=adjust-claims
-│   └── cn=approve-claims
-└── cn=underwriting
-    ├── cn=review-applications
-    └── cn=approve-policies
+features
+├── quoting
+│   ├── read-quotes
+│   └── write-quotes
+├── claims
+│   ├── view-claims
+│   ├── adjust-claims
+│   └── approve-claims
+└── underwriting
+    ├── review-applications
+    └── approve-policies
 ```
 
-**Granting:** A user's `acmeFeatureDN` can point to:
-1. A **feature** (e.g., `cn=quoting,ou=features,dc=acmeinsurance,dc=com`) → grants all permissions under it
-2. A **permission** (e.g., `cn=read-quotes,cn=quoting,ou=features,dc=acmeinsurance,dc=com`) → grants just that permission
+In Entra each permission is one app role, named `feature.permission` (`quoting.read-quotes`).
 
-**Expansion:** At login, the auth service expands feature grants into their contained permissions. If a permission is added to a feature later, all users granted that feature automatically get the new permission.
+**Granting:** A user can be given:
+1. A **feature** (`quoting`) → all permissions under it. In Entra this assigns all its roles, so a permission added to the feature later has to be granted again; in OpenLDAP it is included by itself.
+2. A **permission** (`quoting/read-quotes`) → just that permission
 
-**Enforcement:** Applications read `acmeFeatureDN` values and check them against their access control rules. The directory stores grants; the application enforces capabilities.
+**Enforcement:** Applications read the grants from the access token (`roles` from Entra, `features` from the token service). The directory stores grants; the application enforces capabilities.
+
+---
+
+## Storage in Microsoft Entra ID
+
+Everyone and everything is in one External ID tenant. `entra/tenant.json` defines the app registrations, app roles and extensions, and `entra/setup.sh` creates them. The attribute-by-attribute mapping is in [entra.md](entra.md#how-the-ldif-content-maps-onto-entra).
+
+| This document | In Entra | Identified by |
+|---|---|---|
+| A person | A user; the user type is the `acmeUserType` extension | `uid` extension; signs in with their email address |
+| An agency, agreement, book or client | A security group; `acmeAccountLevel` says which | The `cn` extension (account number), unique under its parent |
+| The account tree | An agreement's group is a member of its agency's, a book's of its agreement's | |
+| An account grant (`acmeAccountDN`) | Direct membership of the account's group | |
+| A policy grant (`acmePolicyNumber`) | A user extension with several values | |
+| A feature or permission | An app role of acme-insurance-api | `feature.permission` |
+| A feature grant (`acmeFeatureDN`) | An app role assignment | |
+| An underwriting company | A security group; the agreement's group holds its ID | The `cn` extension |
+| An application people sign in to | An app registration | Its client ID |
+
+**What an application receives.** Entra's access token carries `uid`, `user_type`, `name`, `email`, `roles`, `policies`, `phone_number` and the mailing address. It does **not** carry account grants: ask Microsoft Graph. Applications must verify the token before believing it.
+
+**Signing in.** A one-time code sent to the person's own email address; there are no passwords. Two people cannot share an address, and a person without one cannot sign in. Only people in the tenant can sign in: sign-up is off.
+
+**Access rules.**
+- A lock or deactivation sets `accountEnabled: false`; the syncs also set `acmeDeactivated`, and only the source can undo that. The person cannot sign in again from that moment. An application they are already signed in to finds out when it next refreshes its token, within about 90 minutes.
+- Deactivated people stay in the directory.
+- Entra does not know our rules, so the backend checks them: allowed user types and grants, ZIP codes, existing accounts and features, ownership by source. Changes made in the Entra admin center bypass those checks and InsureDirectory's audit log.
+- The sync and InsureDirectory write as the same app registration, acme-directory-backend, whose Graph permissions cover every user and group in the tenant. Its secret must be guarded accordingly.
+
+---
+
+## Storage in OpenLDAP
+
+The former directory (`DIRECTORY=ldap`), under `dc=acmeinsurance,dc=com`. It goes away when the move to Entra is finished.
+
+### Object Classes
+
+| Object Class | Purpose | Extends |
+|---|---|---|
+| `acmeUser` | Base user class (auxiliary) | — |
+| `acmeAccount` | Base for all account hierarchy items | `top` (structural) |
+| `acmeAgencyAccount` | A broker or MGA | `acmeAccount` |
+| `acmeAgreementAccount` | A contract or product line | `acmeAccount` |
+| `acmeBookAccount` | A policy portfolio | `acmeAccount` |
+| `acmeClientAccount` | A client (internally generated ID, outside agency tree) | `acmeAccount` |
+| `acmeUnderwritingCompany` | An underwriting company; the possible values of an agreement's `acmeUnderwritingCompanyDN` | `top` (structural) |
+| `acmeAccountAccess` | Auxiliary: access grants to accounts | — |
+| `acmeMemberAccess` | Auxiliary: access grants to policies (members) | — |
+| `acmeFeatureAccess` | Auxiliary: access grants to features (employees) | — |
+| `acmeSyncManaged` | Auxiliary: marks entries managed by sync automation | — |
+| `acmeFeature` | A feature (application role); parent of permissions | `top` (structural) |
+| `acmePermission` | A permission within a feature | `top` (structural) |
+| `acmeOAuthClient` | An OAuth 2.0 application registration | `top` (structural) |
+
+### Key Attributes
+
+**User-Level Attributes:**
+- `uid` – Unique identifier (e.g., username, email)
+- `acmeUserType` – Enum: `internal`, `agent`, `member`, `other` (enforced by constraint overlay)
+- `acmeSource` – Origin of record: `salesforce`, `csv`, `manual`
+- `acmeDeactivated` – Generalized time value when user is locked or archived
+- `acmeAccountDN` – DNs of accounts (agencies, agreements, books) the user can access
+- `acmeFeatureDN` – DNs of features or permissions the user is granted (RBAC)
+- `acmePolicyNumber` – Policy numbers a member or other user holds
+- `pwdAccountLockedTime` – Set when account is locked by password policy
+- `telephoneNumber` – Phone (the token's `phone_number` claim for members and other users)
+- Mailing address, one value each: `street` (line 1), `acmeAddressLine2` (line 2), `l` (city), `st` (state,
+  two-letter code), `postalCode` (ZIP code, `12345` or `12345-6789`, enforced by the constraint overlay under
+  `ou=people`). The token's OpenID Connect `address` claim carries it for members and other users. Only the
+  mailing address is kept; other addresses (home, work) live in the systems that own them.
+
+**Account-Level Attributes:**
+- `cn` – Common name, typically derived from account number or business name
+- `acmeSalesforceId` – ID of the corresponding Salesforce record (case-sensitive)
+- `acmeSource` – Origin of record
+- `displayName` – Human-readable name
+- `description` – Account description
+- `acmeUnderwritingCompanyDN` – Agreements only: DN of the underwriting company (single-valued)
+
+**Feature & Permission Attributes:**
+- `cn` – Feature or permission name (required)
+- `displayName` – Human-readable display name
+- `description` – Feature or permission description
+
+**OAuth Client Attributes:**
+- `cn` – Client ID (required)
+- `userPassword` – Client secret (confidential clients only; hashed by slapd)
+- `acmeRedirectUri` – Registered OAuth redirect URI (multi-valued, case-sensitive)
+- `acmeGrantType` – OAuth grant type(s) the client may use:
+  - `authorization_code` (browser/SPA with PKCE)
+  - `password` (backend service)
+  - `refresh_token` (refresh token grant)
+- `displayName` – Application name
+- `description` – Application description
+
+### Access Control Rules
+
+**Password & Authentication:**
+- Passwords are never written by sync automation
+- Resets must set `pwdReset: TRUE` in the same LDAP operation
+- Password policy (`ppolicy`) remains authoritative; auth service only reads
+- Locked users have `pwdAccountLockedTime=000001010000Z` plus an `acmeDeactivated` time
+
+**Cascading Operations:**
+- Accounts deleted children-first; referential integrity (`refint`) cleans up orphaned grants
+- Deactivated users remain in directory (never deleted) for audit trails
 
 ### OAuth Clients
 
@@ -461,113 +521,28 @@ displayName: Acme Insurance Mobile Backend
 
 ---
 
-## Schema Implementation & Technical Details
-
-### Object Classes
-
-The LDAP schema uses the following principal object classes to implement the structure above:
-
-| Object Class | Purpose | Extends |
-|---|---|---|
-| `acmeUser` | Base user class (auxiliary) | — |
-| `acmeAccount` | Base for all account hierarchy items | `top` (structural) |
-| `acmeAgencyAccount` | A broker or MGA | `acmeAccount` |
-| `acmeAgreementAccount` | A contract or product line | `acmeAccount` |
-| `acmeBookAccount` | A policy portfolio | `acmeAccount` |
-| `acmeClientAccount` | A client (internally generated ID, outside agency tree) | `acmeAccount` |
-| `acmeUnderwritingCompany` | An underwriting company; the possible values of an agreement's `acmeUnderwritingCompanyDN` | `top` (structural) |
-| `acmeAccountAccess` | Auxiliary: access grants to accounts | — |
-| `acmeMemberAccess` | Auxiliary: access grants to policies (members) | — |
-| `acmeFeatureAccess` | Auxiliary: access grants to features (employees) | — |
-| `acmeSyncManaged` | Auxiliary: marks entries managed by sync automation | — |
-| `acmeFeature` | A feature (application role); parent of permissions | `top` (structural) |
-| `acmePermission` | A permission within a feature | `top` (structural) |
-| `acmeOAuthClient` | An OAuth 2.0 application registration | `top` (structural) |
-
-### Key Attributes
-
-**User-Level Attributes:**
-- `uid` – Unique identifier (e.g., username, email)
-- `acmeUserType` – Enum: `internal`, `agent`, `member`, `other` (enforced by constraint overlay)
-- `acmeSource` – Origin of record: `salesforce`, `csv`, `manual`
-- `acmeDeactivated` – Generalized time value when user is locked or archived
-- `acmeAccountDN` – DNs of accounts (agencies, agreements, books) the user can access
-- `acmeFeatureDN` – DNs of features or permissions the user is granted (RBAC)
-- `acmeMemberAccess` – Policy/membership grants (holds `acmePolicyNumber` values)
-- `pwdAccountLockedTime` – Set when account is locked by password policy
-- `telephoneNumber` – Phone (the token's `phone_number` claim for members and other users)
-- Mailing address, one value each: `street` (line 1), `acmeAddressLine2` (line 2), `l` (city), `st` (state,
-  two-letter code), `postalCode` (ZIP code, `12345` or `12345-6789`, enforced by the constraint overlay under
-  `ou=people`). The token's OpenID Connect `address` claim carries it for members and other users. Only the
-  mailing address is kept; other addresses (home, work) live in the systems that own them.
-
-**Account-Level Attributes:**
-- `cn` – Common name, typically derived from account number or business name
-- `acmeSalesforceId` – ID of the corresponding Salesforce record (case-sensitive)
-- `acmeSource` – Origin of record
-- `displayName` – Human-readable name
-- `description` – Account description
-- `acmeUnderwritingCompanyDN` – Agreements only: DN of the underwriting company (single-valued)
-- `userPassword` – (For OAuth clients only; confidential clients have secrets)
-
-**Feature & Permission Attributes:**
-- `cn` – Feature or permission name (required)
-- `displayName` – Human-readable display name
-- `description` – Feature or permission description
-
-**OAuth Client Attributes:**
-- `cn` – Client ID (required)
-- `userPassword` – Client secret (confidential clients only; hashed by slapd)
-- `acmeRedirectUri` – Registered OAuth redirect URI (multi-valued, case-sensitive)
-- `acmeGrantType` – OAuth grant type(s) the client may use:
-  - `authorization_code` (browser/SPA with PKCE)
-  - `password` (backend service)
-  - `refresh_token` (refresh token grant)
-- `displayName` – Application name
-- `description` – Application description
-
-### Access Control Rules (Technical)
-
-**Safety Guards:**
-- Agents can only modify `acmeAccountDN` values under `ou=agencies` (not client grants)
-- Sync automation only modifies entries where `acmeSource` matches the sync source
-- Hand-made entries (no `acmeSource` or different `acmeSource`) are protected unless `sync.safety.adopt-unowned=true`
-- Empty syncs and over-removal are blocked by `SafetyGuard` (max `max-remove-percent` per run)
-
-**Password & Authentication:**
-- Passwords are never written by sync automation
-- Resets must set `pwdReset: TRUE` in the same LDAP operation
-- Password policy (`ppolicy`) remains authoritative; auth service only reads
-- Locked users have `pwdAccountLockedTime=000001010000Z` plus `acmeDeactivated=TRUE`
-
-**Cascading Operations:**
-- Accounts deleted children-first; referential integrity (`refint`) cleans up orphaned grants
-- Deactivated users remain in directory (never deleted) for audit trails
-
----
-
 ## Quick Reference: Access Pattern by Role
 
 | User Type | Key Directory Attributes | Access Determined By | Management |
 |---|---|---|---|
-| **Member** | `acmeUserType=member`, `acmeMemberAccess` | Policy grants (`acmePolicyNumber` list) | Manual or CSV import |
-| **Agent** | `acmeUserType=agent`, `acmeAccountDN` | Account grants (`acmeAccountDN` list under agencies) | Salesforce sync or manual |
-| **Internal** | `acmeUserType=internal`, `acmeFeatureDN` | Feature grants (`acmeFeatureDN` list) + optional account scoping | Manual, CSV, or feature assignment |
+| **Member** | `acmeUserType=member`, `acmePolicyNumber` | Policy grants (`acmePolicyNumber` list) | Manual or CSV import |
+| **Agent** | `acmeUserType=agent`, `acmeAccountDN` | Account grants (agencies, agreements, books) | Salesforce sync or manual |
+| **Internal** | `acmeUserType=internal`, `acmeFeatureDN` | Feature grants (roles) + optional account scoping | Manual, CSV, or feature assignment |
 | **Other** | `acmeUserType=other`, flexible | Case-by-case grants via features, accounts, or policies | Determined per user during onboarding |
 
 ---
 
 ## Data Synchronization
 
-**Salesforce Sync** (`sync` container):
-- Pushes Agency, Agreement, and Book records as `acmeAgencyAccount`, `acmeAgreementAccount`, `acmeBookAccount` entries
-- Creates or updates Agent users from Salesforce Users; sets `acmeAccountDN` grants from account relationships
-- Marks all entries with `acmeSource=salesforce` and `acmeSyncManaged=TRUE`
+**Salesforce Sync:**
+- Creates and updates the agency, agreement and book accounts from Salesforce Account records
+- Creates or updates Agent users from Salesforce Users; sets their account grants from account relationships
+- Marks everything it writes with `acmeSource=salesforce`
 - **Does not:** touch client/feature grants, passwords, or hand-made entries
 
 **CSV Import:**
 - Loads Internal, Member, and Other users from drop folders (`inbox/{internal,members,other}`)
-- Marks entries with `acmeSource=csv` and `acmeSyncManaged=TRUE`
+- Marks entries with `acmeSource=csv`
 - Updates existing entries; creates new ones as needed
 
 **Manual Operations:**
@@ -575,14 +550,21 @@ The LDAP schema uses the following principal object classes to implement the str
 - Protected from automation unless explicitly adopted
 - Useful for testing, one-off grants, and administrative overrides
 
+**Safety Guards:**
+- Sync automation only modifies entries where `acmeSource` matches the sync source
+- The Salesforce sync only manages grants of agencies, agreements and books (not client grants)
+- Hand-made entries are protected unless `sync.safety.adopt-unowned=true`
+- Empty syncs and over-removal are blocked by `SafetyGuard` (max `max-remove-percent` per run)
+
 ---
 
 ## Security & Compliance
 
-- **Referential Integrity:** Deleting an account automatically cleans up all associated grants (`acmeAccountDN` values)
-- **Audit Trail:** Deactivated users remain in directory; never deleted. `acmeDeactivated` and `pwdAccountLockedTime` provide clear markers
-- **Role Separation:** Sync service runs as `svc-sync` (modify accounts, users, grants); Auth service runs as `svc-auth` (read-only, plus password verification via user bind); InsureDirectory runs as `svc-directory` (people, accounts, features and underwriting companies, and password resets with `pwdReset`; never OAuth clients or service accounts), and its users need the `directory` feature
-- **Policy Enforcement:** ACLs enforce role-based access; sync automation respects source ownership and safety thresholds
+- **Referential Integrity:** Deleting an account automatically removes all grants of it
+- **Audit Trail:** Deactivated users remain in the directory; never deleted. InsureDirectory logs every change made in it
+- **No Passwords (Entra):** People sign in with an emailed code, so there are no passwords to leak, reset or expire. Whoever can read a person's mailbox can sign in as them
+- **Role Separation:** InsureDirectory's users need the `directory` feature. In Entra the backend has one identity, acme-directory-backend. In OpenLDAP each part has its own account: `svc-sync` (accounts, users, grants), `svc-auth` (read-only, plus password verification via user bind) and `svc-directory` (people, accounts, features, underwriting companies and password resets; never OAuth clients or service accounts)
+- **Policy Enforcement:** The backend enforces source ownership and safety thresholds; OpenLDAP's ACLs also limit each account
 
 ---
 
@@ -595,26 +577,24 @@ This section shows how user types and roles work together in real-world situatio
 **Actors & System Flow:**
 
 1. **Agent Bob** (user type: `agent`, source: Salesforce)
-   - `acmeAccountDN` includes: `cn=commercial-auto-2024,ou=agreements,cn=premier-brokers,ou=agencies,o=acmeinsurance`
+   - Account grant: the Commercial Auto 2024 agreement of the Premier Brokers agency
    - No feature grants (Bob's access is fully scoped by his agency/agreement/book grants)
 
-2. **Bob logs in** → Auth service checks:
-   - Is Bob's `pwdAccountLockedTime` unset? (Not locked) ✓
-   - Is Bob's `acmeDeactivated` unset? (Not deactivated) ✓
-   - Is Bob's password valid? ✓
-   - Return Bob's `acmeAccountDN` list to the application
+2. **Bob logs in** → Entra checks:
+   - Is Bob's account enabled? ✓
+   - Is the one-time code sent to his email address right? ✓
+   - Entra issues his access token; the application reads Bob's account grants from Microsoft Graph
 
 3. **Bob navigates to "Quote Policy"** → Application checks:
-   - Does Bob have access to any books? (Yes, via `acmeAccountDN`) ✓
+   - Does Bob have access to any books? (Yes, via the agreement) ✓
    - Which policies can Bob view? (Those in his granted books) ✓
    - Application loads policy templates, rates, and risk data for Bob's books
 
 4. **Bob quotes and issues a policy** → System creates the policy:
-   - Linked to Bob's book (referential integrity preserved)
-   - Marked with `acmeSource=internal` or `acmeSource=system` (not Bob's responsibility)
+   - Linked to Bob's book
    - Bob is recorded as the quoting/issuing agent
 
-**LDAP Changes:** None directly by Bob's action; the policy is created in the application, not the directory.
+**Directory Changes:** None directly by Bob's action; the policy is created in the application, not the directory.
 
 ---
 
@@ -623,19 +603,19 @@ This section shows how user types and roles work together in real-world situatio
 **Actors & System Flow:**
 
 1. **Member Alice** (user type: `member`, source: CSV)
-   - `acmeMemberAccess` includes: `acmePolicyNumber=POL-2024-11111`
+   - Policy grant: `POL-2024-11111`
    - No other grants
 
 2. **CSR Manager Carol** (user type: `internal`, source: Manual provisioning)
-   - `acmeFeatureDN` includes: `cn=csr,ou=features,o=acmeinsurance`
-   - `acmeAccountDN` includes: `cn=west-region,ou=agencies,o=acmeinsurance` (scope)
+   - Feature grant: `csr`
+   - Account grant: the West Region agency (scope)
 
-3. **Alice logs in** → Auth service returns:
-   - Alice's policy list (from `acmeMemberAccess`)
+3. **Alice logs in** → her access token carries:
+   - Her policy list (the `policies` claim)
    - Application loads only Alice's policies
 
 4. **Alice calls customer service** → Carol logs in:
-   - Auth service returns: Carol has "CSR" feature + "West Region" account scope
+   - Her token's `roles` has the CSR feature; the application reads her West Region scope from Microsoft Graph
    - Application loads all policies from West Region agencies
 
 5. **Carol looks up Alice's account**:
@@ -646,7 +626,7 @@ This section shows how user types and roles work together in real-world situatio
    - Update attributed to Carol's user ID and timestamp
    - Audit trail shows the change
 
-**LDAP Changes:** None for Alice or Carol (directory is read-only by apps); the policy or member record is updated in the application.
+**Directory Changes:** None for Alice or Carol (directory is read-only by apps); the policy or member record is updated in the application.
 
 ---
 
@@ -655,10 +635,10 @@ This section shows how user types and roles work together in real-world situatio
 **Actors & System Flow:**
 
 1. **Underwriter Uma** (user type: `internal`, source: Manual provisioning)
-   - `acmeFeatureDN` includes: `cn=underwriter,ou=features,o=acmeinsurance`
-   - `acmeAccountDN` includes: `cn=commercial-auto,ou=agreements,cn=premier-brokers,ou=agencies,o=acmeinsurance`
+   - Feature grant: `underwriter`
+   - Account grant: the Commercial Auto agreement of the Premier Brokers agency
 
-2. **Uma logs in** → Auth service returns:
+2. **Uma logs in** → the application learns from her token and Microsoft Graph:
    - Uma has "Underwriter" feature
    - Uma's scope: Commercial Auto agreement under Premier Brokers agency
    - Application loads policies in that scope awaiting underwriting
@@ -673,7 +653,7 @@ This section shows how user types and roles work together in real-world situatio
    - Policy status changes to "Issued"
    - Audit trail created
 
-**LDAP Changes:** None directly; the directory stores Uma's permissions, but the application makes the authorization decision.
+**Directory Changes:** None directly; the directory stores Uma's permissions, but the application makes the authorization decision.
 
 ---
 
@@ -682,9 +662,7 @@ This section shows how user types and roles work together in real-world situatio
 **Actors & System Flow:**
 
 1. **Agent Dave** (user type: `agent`, source: Salesforce)
-   - Currently active with `acmeAccountDN` grants for 3 books
-   - `acmeDeactivated` is unset
-   - `pwdAccountLockedTime` is unset
+   - Currently active with account grants for 3 books
 
 2. **Dave is terminated** → HR notifies the sync system:
    - Salesforce User record for Dave is deactivated (IsActive = false)
@@ -692,23 +670,20 @@ This section shows how user types and roles work together in real-world situatio
 3. **Sync automation runs** (Salesforce sync):
    - Reads Salesforce Users
    - Dave is not in the active user list
-   - Sync finds Dave's LDAP entry (`uid=dave.xxx,...`)
-   - Sync sets `acmeDeactivated=TRUE` and `pwdAccountLockedTime=000001010000Z`
-   - Dave's `acmeAccountDN` grants remain (for audit trail)
-   - Dave's entry is marked with `acmeSource=salesforce` and `acmeSyncManaged=TRUE`
+   - Sync finds Dave's user by its Salesforce ID
+   - Sync disables the account (`accountEnabled: false`) and sets `acmeDeactivated` to the time
+   - Dave's account grants remain (for audit trail)
 
-4. **Dave attempts to log in** → Auth service checks:
-   - Is Dave's `pwdAccountLockedTime` set? (Yes, locked) ✗
-   - Auth service returns: "Account locked"
-   - Dave is denied access
+4. **Dave attempts to log in** → Entra refuses: the account is disabled ✗
+   - If he was signed in when the sync ran, his session ends when its token is next refreshed, within about 90 minutes
 
 5. **Later, compliance audits account changes** → Audit system queries:
-   - `acmeDeactivated=TRUE` entries in `ou=agents,ou=people`
-   - Finds Dave with timestamp/reason in audit logs
+   - Agents with an `acmeDeactivated` time
+   - Finds Dave, with the time he was deactivated
    - Confirms Dave is no longer active but his grants are preserved for historical reference
 
-**LDAP Changes:**
-- Dave's entry updated: `acmeDeactivated=TRUE`, `pwdAccountLockedTime=000001010000Z`
+**Directory Changes:**
+- Dave's user updated: disabled, with an `acmeDeactivated` time (in OpenLDAP: `pwdAccountLockedTime=000001010000Z`)
 - Dave is **not deleted**; deactivation is reversible if needed
 
 ---
@@ -725,59 +700,58 @@ This section shows how user types and roles work together in real-world situatio
    - Casey needs to review and analyze claims data for one specific agency
    - Casey needs read-only (no approval/modification) capabilities
 
-3. **Provisioning creates Casey's LDAP entry**:
-   - `uid=casey.xxx,...`
-   - `acmeUserType=other`
-   - `acmeFeatureDN=cn=claims-analyst-readonly,ou=features,o=acmeinsurance`
-   - `acmeAccountDN=cn=west-agency,ou=agencies,o=acmeinsurance`
+3. **A CSR adds Casey in InsureDirectory** (Other users › New):
+   - User name and Casey's own email address
+   - Feature grant: `claims/view-claims`
+   - Account grant: the West Agency
    - `acmeSource=manual` (not synced; not automated)
 
-4. **Casey logs in** → Auth service returns:
-   - Casey has "claims-analyst-readonly" feature + "West Agency" scope
+4. **Casey logs in** with the code Entra emails:
+   - The token's `roles` has `claims.view-claims`; the West Agency scope comes from Microsoft Graph
    - Application checks: Casey can read claims but cannot approve or modify them
 
 5. **Project ends** → HR requests deactivation:
-   - System sets `acmeDeactivated=TRUE` on Casey's entry
+   - A CSR locks Casey in InsureDirectory
    - Casey cannot log in
    - After 90 days, Casey's entry can be deleted or archived per retention policy
 
-**LDAP Changes:**
+**Directory Changes:**
 - Casey's entry created with temporary source (`acmeSource=manual`)
 - Casey is never touched by sync automation (source doesn't match)
 - Deactivation is straightforward; no data corruption risk
 
 ---
 
-## Summary Table: When LDAP is Read vs. Modified
+## Summary Table: When the Directory is Read vs. Modified
 
-| Event | User Type | LDAP Read | LDAP Modified | Source |
+| Event | User Type | Directory Read | Directory Modified | Source |
 |---|---|---|---|---|
-| User logs in | All | ✓ (read attributes) | — | Auth service |
-| Agent views books | Agent | ✓ (read `acmeAccountDN`) | — | Application |
-| CSR helps member | Internal + Member | ✓ (read features, `acmeAccountDN`) | — | Application |
-| Agent terminated | Agent | — | ✓ (set `acmeDeactivated`, `pwdAccountLockedTime`) | Salesforce sync |
-| New member added | Member | — | ✓ (create entry, `acmeMemberAccess`) | CSV import or manual |
-| Feature granted | Internal | — | ✓ (add `acmeFeatureDN`) | Manual provisioning |
-| Book created | — | — | ✓ (create `acmeBookAccount` entry) | Salesforce sync |
-| Policy approved | — | — | — (policy is in app DB, not LDAP) | Application |
+| User logs in | All | ✓ (Entra reads the user for the token) | — | Entra |
+| Agent views books | Agent | ✓ (read account grants) | — | Application |
+| CSR helps member | Internal + Member | ✓ (features from the token, account grants) | — | Application |
+| Agent terminated | Agent | — | ✓ (disable, set `acmeDeactivated`) | Salesforce sync |
+| New member added | Member | — | ✓ (create user with policy numbers) | CSV import or manual |
+| Feature granted | Internal | — | ✓ (assign app roles) | Manual provisioning |
+| Book created | — | — | ✓ (create the book's group in its agreement) | Salesforce sync |
+| Policy approved | — | — | — (policy is in app DB, not the directory) | Application |
 
 ---
 
 ## Glossary
 
-| Term | Definition | LDAP Attribute/Class |
-|---|---|---|
-| **User Type** | Classification determining access scope: member, agent, internal, or other | `acmeUserType` |
-| **Role** | Collection of capabilities/features; defines what a user can do | `acmeFeatureDN` (holds feature DNs) |
-| **Feature** | A named capability or role (e.g., "CSR," "Underwriter"); stored as an entry under `ou=features` | `cn=feature-name,ou=features,o=acmeinsurance` |
-| **Account Grant** | Permission to access a book, agreement, or agency | `acmeAccountDN` |
-| **Policy Grant** | Permission to view/manage a specific policy | `acmeMemberAccess` (holds `acmePolicyNumber`) |
-| **Deactivated** | User is locked and cannot log in; entry retained for audit | `acmeDeactivated=TRUE` + `pwdAccountLockedTime` set |
-| **Synced Entry** | LDAP entry managed by automation (Salesforce sync or CSV import) | `acmeSyncManaged=TRUE` + `acmeSource=salesforce\|csv` |
-| **Manual Entry** | LDAP entry created outside automation; not touched by sync | `acmeSource=manual` or unset |
-| **Source** | Origin of the LDAP entry: Salesforce, CSV, manual, or system | `acmeSource` |
-| **Book** | Portfolio of policies within an agreement; agents access books | `acmeBookAccount` (object class) |
-| **Agreement** | Contract or product line within an agency | `acmeAgreementAccount` (object class) |
-| **Agency** | Top-level account: broker or MGA | `acmeAgencyAccount` (object class) |
+| Term | Definition | In Entra | In OpenLDAP |
+|---|---|---|---|
+| **User Type** | Classification determining access scope: member, agent, internal, or other | `acmeUserType` extension | `acmeUserType` |
+| **Role** | Collection of capabilities/features; defines what a user can do | App role assignments | `acmeFeatureDN` |
+| **Feature** | A named capability (e.g., "quoting"), with its permissions | App roles named `feature.permission` | Entry under `ou=features` |
+| **Account Grant** | Permission to access a book, agreement, or agency | Membership of its group | `acmeAccountDN` |
+| **Policy Grant** | Permission to view a specific policy | `acmePolicyNumber` extension | `acmePolicyNumber` |
+| **Deactivated** | Person cannot log in; kept for audit | `accountEnabled: false` + `acmeDeactivated` | `pwdAccountLockedTime` + `acmeDeactivated` |
+| **Synced Entry** | Managed by automation (Salesforce sync or CSV import) | `acmeSource` is `salesforce` or `csv` | The same, plus class `acmeSyncManaged` |
+| **Manual Entry** | Created outside automation; not touched by sync | `acmeSource` is `manual` or unset | The same |
+| **Source** | Origin of the entry: Salesforce, CSV or manual | `acmeSource` extension | `acmeSource` |
+| **Book** | Portfolio of policies within an agreement; agents access books | Group, `acmeAccountLevel` book | `acmeBookAccount` |
+| **Agreement** | Contract or product line within an agency | Group, `acmeAccountLevel` agreement | `acmeAgreementAccount` |
+| **Agency** | Top-level account: broker or MGA | Group, `acmeAccountLevel` agency | `acmeAgencyAccount` |
 
 ---

@@ -1,11 +1,13 @@
-# CLAUDE.md — acmeinsurance-ldap-sync
+# CLAUDE.md — acmeinsurance-ldap-sync (the Acme Insurance directory)
 
 Context for continuing this project in Claude Code. README.md explains what the
 project does; this file says where things stand and what to do next.
 
 ## What this is
-A Podman Compose project that keeps Acme Insurance's OpenLDAP directory in sync with
-its sources:
+A Podman Compose project that keeps Acme Insurance's directory in sync with its sources. The directory is Microsoft
+Entra ID (`DIRECTORY=entra`, `docs/entra.md`), which replaces OpenLDAP (`DIRECTORY=ldap`). Until the data in OpenLDAP is
+copied, both work and `ldap` is the code's default, so keep both in mind when changing the store, sync or sign-in.
+Below, DNs and attributes are the OpenLDAP side; attribute names are the same on both. The sources:
 - Salesforce Account records (Agency/Agreement/Book record types) become the
   tree under `ou=agencies,ou=accounts`.
 - Salesforce Users (all of them are brokers or agents) become entries under
@@ -16,12 +18,12 @@ its sources:
 All Quarkus code is one app, `backend/` (since 2026-11-21; it replaced the `sync/`, `auth/` and
 `frontend/api` builds and their three containers). It serves everything on http://localhost:8080:
 - `com.acmeinsurance.sync`: the sync above (CSV inbox, Salesforce routes, `/sync/salesforce`).
-- `com.acmeinsurance.auth`: an OAuth 2.0 token service. It issues RS256 JWTs carrying a user's features
+- `com.acmeinsurance.auth`: an OAuth 2.0 token service (OpenLDAP only; with Entra, Entra signs people in). It issues RS256 JWTs carrying a user's features
   (`acmeFeatureDN`) and held account grants (`/oauth2/*`, `/.well-known/*`, the login page).
 - `com.acmeinsurance.directory`: InsureDirectory (brief in `USER_MAINTAIN_APP.md`), a directory maintenance app for
   CSRs and developers: Camel REST DSL API (`/api`, `/auth`), SQLite, and the Angular 22 app from `frontend/`, which
   `processResources` copies into `META-INF/resources`.
-- `com.acmeinsurance.common`: what they share: `Constants`, `ldap/` (`LdapConfig`, `LdapConnections`, `DnUtil`),
+- `com.acmeinsurance.common`: what they share: `Constants`, `graph/` (Microsoft Graph), `ldap/` (`LdapConfig`, `LdapConnections`, `DnUtil`),
   `web/` (`ApiException`, `ApiErrors`, `WebFilters`), `log/` (the request and response log).
 
 The schema follows the earlier design: `acmeUser`, `acmeAccountAccess` (holding
@@ -44,7 +46,7 @@ The schema follows the earlier design: `acmeUser`, `acmeAccountAccess` (holding
 | phpLDAPadmin (in the openldap image) | 1.2.6.7 from Ubuntu, on nginx + php8.3-fpm, port 8090 on the host. Checked 2026-11-20: admin login, entry/feature/client views, schema list, tree |
 | Container images and compose | Two services, openldap and backend, under podman-compose 1.5. Live server migrated with `2026-11-21-consolidate-backend.sh`; the `auth-keys` and `directory-data` volumes carried over |
 | `frontend/` (InsureDirectory UI) | Angular 22: builds, 16 vitest tests, 72 Playwright tests with the API mocked (`npm run e2e`, CI: `frontend.yml`) and 5 against the live stack (`npm run e2e:live`, 2026-12-01). Checked at desktop and 390px. The query builder shows Results and Java code as tabs (Results first; a run switches back); it generates Java (`pages/query-code.ts`, UnboundID or JNDI); both outputs were compiled with `-Xlint:all` and run against the live directory on 2026-11-21 |
-| Documentation | `docs/`: index, schema requirements, Mermaid sequence diagrams (2026-11-20); all diagrams render with Mermaid 11 |
+| Documentation | `docs/`: index, Entra guide, directory definition, sequence diagrams, business PDFs; rewritten for Entra 2026-12-12; all diagrams render with Mermaid 11 |
 
 ## Do first
 1. ~~Compile and run core tests~~ Done (2026-11-19): builds with JDK 25, 11 tests pass.
@@ -133,8 +135,10 @@ The schema follows the earlier design: `acmeUser`, `acmeAccountAccess` (holding
   2026-11-20 to match `docs/LDAP_Schema_Definition.md`. Older servers are migrated with
   `openldap/migrations/2026-11-20-rename-svc-idm-to-svc-sync.sh`. The script names `dc=acmeinsurance,dc=com`, so it fits only
   a server already on the Acme base; the compose volumes were created with svc-sync and need no migration.
-- `docs/LDAP_Schema_Definition.md` is the requirements document for user types. In short:
-  - Token claims by user type: `features` and `accounts` for agent, internal and other; `policies` for
+- `docs/LDAP_Schema_Definition.md` (title: Directory Definition) is the requirements document for user types, with how
+  each thing is stored in Entra and in OpenLDAP. In short:
+  - Token claims by user type (the token service's; Entra's tokens have `roles` and `policies`, never accounts):
+    `features` and `accounts` for agent, internal and other; `policies` for
     member and other.
   - Members hold policy numbers only, and internal users never hold them.
   - All CSV feeds write `acmeSource=csv` (legacy `csv-*` values still count as owned).
@@ -206,7 +210,7 @@ The schema follows the earlier design: `acmeUser`, `acmeAccountAccess` (holding
   for every profile. insure-ldap-sample has a copy (`sample/log`) and sends its trace ID on as `traceparent`; keep
   the masking rules in step. Run against the live compose stack on 2026-12-05 (JSON format, sign-in through the
   sample with one trace ID in both apps' logs).
-- Microsoft Entra ID (2026-12-11, branch `feat/use-entra`; `docs/entra.md`): `DIRECTORY=ldap|entra`
+- Microsoft Entra ID (2026-12-11, merged to main 2026-12-12; `docs/entra.md`): `DIRECTORY=ldap|entra`
   (`directory.backend`) picks InsureDirectory's store. `EntryService` (bean `entries`) only binds the request and
   delegates to `LdapEntryStore` (the former EntryService) or `EntraEntryStore`; rules both follow are in `EntryRules`.
   Both answer in LDAP attribute names, so the UI is unchanged. Entra mapping: people are users (standard properties +
@@ -226,7 +230,9 @@ The schema follows the earlier design: `acmeUser`, `acmeAccountAccess` (holding
   address. Query builder (step 4): `/api/me` `directory` picks the page; `pages/graph-query.ts` builds the request and
   the code, `EntraQueryService` runs only whitelisted read-only paths; compile and run every flavour against the tenant
   when the generators change. Account grants are DIRECT memberships: transitive ones and the groups claim also name the
-  accounts above a grant.
+  accounts above a grant. Entra's access tokens last 60 to 90 minutes (not the token service's 15), so documents must not
+  promise faster changes for people already signed in. Deleting an underwriting company leaves its ID on its agreements
+  (no refint).
   The sync and CSV intake follow `DIRECTORY` too (2026-12-12): `SalesforceSyncService` and `CsvIntakeService` know only
   `sync/SyncTarget` (`SyncTargetProducer` picks `sync/ldap` or `sync/entra`); `SyncGuard` then wants Entra's token with
   role `sync.run-sync`. `common/graph/EntraObjects` (reads, writes, grants, retries) and `EntraTokens` (verification)
@@ -244,8 +250,10 @@ The schema follows the earlier design: `acmeUser`, `acmeAccountAccess` (holding
 ## Documentation
 All documentation except README.md (and this file, which Claude Code expects at the root) lives in
 `docs/`. Sequence diagrams are Markdown files with embedded Mermaid in `docs/sequence/`, listed in
-`docs/index.md`. When a flow changes (routes, `SalesforceSyncService`, `CsvIntakeService`,
+`docs/index.md`, with a diagram per directory where the two differ. When a flow changes (`EntraSignIn`, `sync/entra`, routes, `SalesforceSyncService`, `CsvIntakeService`,
 `PersonWriter`, `AuthorizeResource`, `TokenResource`, `entrypoint.sh`), update its diagram too.
+Write documents for Entra first, and mark what applies only to OpenLDAP. The PDFs in `docs/business/` are printed from
+the HTML in `docs/business/source/` with `print.cjs` there.
 
 ## Code quality
 SonarCloud analyses `backend/` from `.github/workflows/scan.yml` (`./gradlew build sonar`). Coverage comes from
