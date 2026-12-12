@@ -233,10 +233,10 @@ class EntraEntryStoreTest {
         entries.unlock(session, "internal", id);
         assertTrue(fake.user(id).path("accountEnabled").asBoolean());
 
-        final String temp = (String) entries.resetPassword(session, "internal", id).get("temporaryPassword");
-        assertEquals(temp, fake.user(id).path("passwordProfile").path("password").asText());
-        assertTrue(fake.user(id).path("passwordProfile").path("forceChangePasswordNextSignIn").asBoolean());
-        assertFalse(audit.recent(null, null, null, null, null, 10).toString().contains(temp));
+        // People sign in with an emailed code: there is no password to reset.
+        assertEquals(400, assertThrows(ApiException.class, () -> entries.resetPassword(session, "internal", id))
+                .status());
+        assertEquals(3, audit.recent(null, null, null, null, null, 10).size());
 
         final String gone = fake.putUser(Map.of("displayName", "Gone", EXT + "uid", "gone", EXT + "acmeUserType",
                 "agent", EXT + "acmeSource", "salesforce", EXT + "acmeDeactivated", "20261101000000Z"));
@@ -285,5 +285,23 @@ class EntraEntryStoreTest {
         final Map<String, Object> changed = entries.update(session, "member", id, attrs("mail",
                 List.of("lag1@example.com")));
         assertEquals(List.of("lag1@example.com"), attributes(changed).get("mail"));
+    }
+
+    @Test
+    void whatTheLookupReturnsCanBeSavedAsAReference() {
+        final String company = (String) entries.create(session, "underwriting-company",
+                attrs("cn", List.of("Acme Mutual"))).get("id");
+        final String agency = (String) entries.create(session, "agency", attrs("cn", List.of("UA7"))).get("id");
+        final String agreement = (String) entries.create(session, "agreement",
+                under(agency, attrs("cn", List.of("0101")))).get("id");
+        // The pickers store the dn of what they found.
+        final Map<String, Object> picked = entries.lookup("underwriting-company", "acme").getFirst();
+        assertEquals(company, picked.get("dn"));
+        final Map<String, Object> saved = entries.update(session, "agreement", agreement,
+                attrs("acmeUnderwritingCompanyDN", List.of(picked.get("dn"))));
+        assertEquals(List.of(company), attributes(saved).get("acmeUnderwritingCompanyDN"));
+        assertEquals("Acme Mutual", ((Map<?, ?>) saved.get("labels")).get(company));
+        final String feature = (String) entries.lookup("feature", "test").getFirst().get("dn");
+        assertEquals("feature:tester", feature);
     }
 }

@@ -36,6 +36,8 @@ export interface Me {
   username: string;
   name: string;
   permissions: string[];
+  /** false when people sign in with an emailed code (Microsoft Entra ID): no passwords to reset. */
+  passwords?: boolean;
 }
 
 export interface EntrySummary {

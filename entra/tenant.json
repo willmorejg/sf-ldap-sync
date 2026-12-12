@@ -4,31 +4,159 @@
     "displayName": "acme-insurance-api",
     "accessScopeId": "fa88bad7-d2fa-42eb-9e67-f564822f6f0a",
     "roles": [
-      {"id": "cdde01bd-7545-463a-969c-d3e4323d0a9b", "value": "directory.view-entries", "displayName": "View entries", "description": "InsureDirectory: see entries"},
-      {"id": "e53b2ccf-535c-415c-9441-3edd1dec9aab", "value": "directory.edit-entries", "displayName": "Edit entries", "description": "InsureDirectory: create, change and delete entries"},
-      {"id": "f9a9c9d5-0201-4f76-8ef7-f8ebf4d16d20", "value": "directory.run-queries", "displayName": "Run directory queries", "description": "InsureDirectory: the query builder"},
-      {"id": "04266237-40ba-470a-a090-6c9deb9cb1c0", "value": "sync.run-sync", "displayName": "Run the Salesforce sync", "description": "Run the Salesforce sync on demand and read its last report"},
-      {"id": "21e8f567-9a1c-4311-bc1e-5a77ade0f8d4", "value": "quoting.read-quotes", "displayName": "Read quotes", "description": "Quoting: read quotes"},
-      {"id": "02021e3a-1d80-431f-a4bd-e27cbb58899b", "value": "quoting.write-quotes", "displayName": "Write quotes", "description": "Quoting: create and change quotes"},
-      {"id": "ef0e92f0-a355-4f1b-8d71-dbf7efedd215", "value": "claims.view-claims", "displayName": "View claims", "description": "Claims: view claims"},
-      {"id": "eb830f44-fca0-4a47-a301-88fd654582e9", "value": "claims.adjust-claims", "displayName": "Adjust claims", "description": "Claims: adjust claims"},
-      {"id": "60e13be6-162a-4997-a038-380fd9ec8195", "value": "claims.approve-claims", "displayName": "Approve claims", "description": "Claims: approve claims"},
-      {"id": "2e45550b-7744-45dc-a276-7994196d434e", "value": "underwriting.review-applications", "displayName": "Review applications", "description": "Underwriting: review applications"},
-      {"id": "1182a4f1-46fd-4477-81c9-8f0972697908", "value": "underwriting.approve-policies", "displayName": "Approve policies", "description": "Underwriting: approve policies"},
-      {"id": "cfd621ba-a0d1-4c04-83c0-f3409df3254c", "value": "tester", "displayName": "Policy tester", "description": "insure-ldap-sample: add, change and delete policies (/manage)"}
+      {
+        "id": "cdde01bd-7545-463a-969c-d3e4323d0a9b",
+        "value": "directory.view-entries",
+        "displayName": "View entries",
+        "description": "InsureDirectory: see entries"
+      },
+      {
+        "id": "e53b2ccf-535c-415c-9441-3edd1dec9aab",
+        "value": "directory.edit-entries",
+        "displayName": "Edit entries",
+        "description": "InsureDirectory: create, change and delete entries"
+      },
+      {
+        "id": "f9a9c9d5-0201-4f76-8ef7-f8ebf4d16d20",
+        "value": "directory.run-queries",
+        "displayName": "Run directory queries",
+        "description": "InsureDirectory: the query builder"
+      },
+      {
+        "id": "04266237-40ba-470a-a090-6c9deb9cb1c0",
+        "value": "sync.run-sync",
+        "displayName": "Run the Salesforce sync",
+        "description": "Run the Salesforce sync on demand and read its last report"
+      },
+      {
+        "id": "21e8f567-9a1c-4311-bc1e-5a77ade0f8d4",
+        "value": "quoting.read-quotes",
+        "displayName": "Read quotes",
+        "description": "Quoting: read quotes"
+      },
+      {
+        "id": "02021e3a-1d80-431f-a4bd-e27cbb58899b",
+        "value": "quoting.write-quotes",
+        "displayName": "Write quotes",
+        "description": "Quoting: create and change quotes"
+      },
+      {
+        "id": "ef0e92f0-a355-4f1b-8d71-dbf7efedd215",
+        "value": "claims.view-claims",
+        "displayName": "View claims",
+        "description": "Claims: view claims"
+      },
+      {
+        "id": "eb830f44-fca0-4a47-a301-88fd654582e9",
+        "value": "claims.adjust-claims",
+        "displayName": "Adjust claims",
+        "description": "Claims: adjust claims"
+      },
+      {
+        "id": "60e13be6-162a-4997-a038-380fd9ec8195",
+        "value": "claims.approve-claims",
+        "displayName": "Approve claims",
+        "description": "Claims: approve claims"
+      },
+      {
+        "id": "2e45550b-7744-45dc-a276-7994196d434e",
+        "value": "underwriting.review-applications",
+        "displayName": "Review applications",
+        "description": "Underwriting: review applications"
+      },
+      {
+        "id": "1182a4f1-46fd-4477-81c9-8f0972697908",
+        "value": "underwriting.approve-policies",
+        "displayName": "Approve policies",
+        "description": "Underwriting: approve policies"
+      },
+      {
+        "id": "cfd621ba-a0d1-4c04-83c0-f3409df3254c",
+        "value": "tester",
+        "displayName": "Policy tester",
+        "description": "insure-ldap-sample: add, change and delete policies (/manage)"
+      }
     ],
     "extensions": [
-      {"name": "uid", "targets": ["User"], "multiValued": false},
-      {"name": "displayName", "targets": ["User"], "multiValued": false},
-      {"name": "acmeUserType", "targets": ["User"], "multiValued": false},
-      {"name": "acmeAddressLine2", "targets": ["User"], "multiValued": false},
-      {"name": "acmePolicyNumber", "targets": ["User"], "multiValued": true},
-      {"name": "acmeDeactivated", "targets": ["User"], "multiValued": false},
-      {"name": "acmeSalesforceId", "targets": ["User", "Group"], "multiValued": false},
-      {"name": "acmeSource", "targets": ["User", "Group"], "multiValued": false},
-      {"name": "cn", "targets": ["Group"], "multiValued": false},
-      {"name": "acmeAccountLevel", "targets": ["Group"], "multiValued": false},
-      {"name": "acmeUnderwritingCompanyDN", "targets": ["Group"], "multiValued": false}
+      {
+        "name": "uid",
+        "targets": [
+          "User"
+        ],
+        "multiValued": false
+      },
+      {
+        "name": "displayName",
+        "targets": [
+          "User"
+        ],
+        "multiValued": false
+      },
+      {
+        "name": "acmeUserType",
+        "targets": [
+          "User"
+        ],
+        "multiValued": false
+      },
+      {
+        "name": "acmeAddressLine2",
+        "targets": [
+          "User"
+        ],
+        "multiValued": false
+      },
+      {
+        "name": "acmePolicyNumber",
+        "targets": [
+          "User"
+        ],
+        "multiValued": true
+      },
+      {
+        "name": "acmeDeactivated",
+        "targets": [
+          "User"
+        ],
+        "multiValued": false
+      },
+      {
+        "name": "acmeSalesforceId",
+        "targets": [
+          "User",
+          "Group"
+        ],
+        "multiValued": false
+      },
+      {
+        "name": "acmeSource",
+        "targets": [
+          "User",
+          "Group"
+        ],
+        "multiValued": false
+      },
+      {
+        "name": "cn",
+        "targets": [
+          "Group"
+        ],
+        "multiValued": false
+      },
+      {
+        "name": "acmeAccountLevel",
+        "targets": [
+          "Group"
+        ],
+        "multiValued": false
+      },
+      {
+        "name": "acmeUnderwritingCompanyDN",
+        "targets": [
+          "Group"
+        ],
+        "multiValued": false
+      }
     ]
   },
   "backendApp": {
@@ -41,19 +169,99 @@
       "AppRoleAssignment.ReadWrite.All",
       "Application.Read.All"
     ],
-    "directoryRoles": ["User Administrator"],
-    "env": {"file": "sf-ldap-sync", "clientId": "ENTRA_CLIENT_ID", "clientSecret": "ENTRA_CLIENT_SECRET"}
+    "directoryRoles": [
+      "User Administrator"
+    ],
+    "env": {
+      "file": "sf-ldap-sync",
+      "clientId": "ENTRA_CLIENT_ID",
+      "clientSecret": "ENTRA_CLIENT_SECRET"
+    }
   },
   "clientApps": [
     {
       "displayName": "insure-directory",
-      "redirectUris": ["http://localhost:8080/auth/callback", "http://localhost:4200/auth/callback"],
-      "env": {"file": "sf-ldap-sync", "clientId": "ENTRA_DIRECTORY_CLIENT_ID", "clientSecret": "ENTRA_DIRECTORY_CLIENT_SECRET"}
+      "redirectUris": [
+        "http://localhost:8080/auth/callback",
+        "http://localhost:4200/auth/callback"
+      ],
+      "env": {
+        "file": "sf-ldap-sync",
+        "clientId": "ENTRA_DIRECTORY_CLIENT_ID",
+        "clientSecret": "ENTRA_DIRECTORY_CLIENT_SECRET"
+      }
     },
     {
       "displayName": "insure-sample",
-      "redirectUris": ["http://localhost:8086/callback"],
-      "env": {"file": "insure-ldap-sample", "clientId": "ENTRA_SAMPLE_CLIENT_ID", "clientSecret": "ENTRA_SAMPLE_CLIENT_SECRET"}
+      "redirectUris": [
+        "http://localhost:8086/callback"
+      ],
+      "env": {
+        "file": "insure-ldap-sample",
+        "clientId": "ENTRA_SAMPLE_CLIENT_ID",
+        "clientSecret": "ENTRA_SAMPLE_CLIENT_SECRET"
+      }
     }
-  ]
+  ],
+  "signIn": {
+    "comment": "Step 3: people sign in with an emailed one-time code (no passwords); Entra issues the access tokens for acme-insurance-api that InsureDirectory and insure-ldap-sample trust. The claims below are added to those tokens by a claims-mapping policy on acme-insurance-api; roles (the features) come by themselves.",
+    "userFlow": {
+      "displayName": "acme-sign-in",
+      "identityProvider": "EmailOtpSignup-OAUTH",
+      "signUpAllowed": false
+    },
+    "claimsPolicy": "acme-insurance-claims",
+    "claims": [
+      {
+        "claim": "uid",
+        "extension": "uid"
+      },
+      {
+        "claim": "user_type",
+        "extension": "acmeUserType"
+      },
+      {
+        "claim": "policies",
+        "extension": "acmePolicyNumber"
+      },
+      {
+        "claim": "address_line2",
+        "extension": "acmeAddressLine2"
+      },
+      {
+        "claim": "name",
+        "user": "displayname"
+      },
+      {
+        "claim": "email",
+        "user": "mail"
+      },
+      {
+        "claim": "phone_number",
+        "user": "telephonenumber"
+      },
+      {
+        "claim": "street_address",
+        "user": "streetaddress"
+      },
+      {
+        "claim": "locality",
+        "user": "city"
+      },
+      {
+        "claim": "region",
+        "user": "state"
+      },
+      {
+        "claim": "postal_code",
+        "user": "postalcode"
+      }
+    ],
+    "delegatedGraphScopes": [
+      "openid",
+      "offline_access",
+      "profile",
+      "email"
+    ]
+  }
 }

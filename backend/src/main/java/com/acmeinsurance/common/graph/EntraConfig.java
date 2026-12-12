@@ -34,6 +34,17 @@ public interface EntraConfig {
     @WithDefault("https://login.microsoftonline.com")
     String authorityUrl();
 
+    /**
+     * Where people sign in (step 3): the External ID authority, https://{subdomain}.ciamlogin.com/{tenant ID}.
+     * entra/setup.sh writes it as ENTRA_AUTHORITY.
+     */
+    Optional<String> authority();
+
+    /** InsureDirectory's own sign-in app registration (insure-directory). */
+    Optional<String> directoryClientId();
+
+    Optional<String> directoryClientSecret();
+
     @WithDefault("https://graph.microsoft.com/v1.0")
     String graphUrl();
 

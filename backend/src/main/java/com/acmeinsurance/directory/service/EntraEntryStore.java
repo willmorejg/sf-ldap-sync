@@ -35,7 +35,6 @@ import static com.acmeinsurance.common.Constants.JSON_DESCRIPTION;
 import static com.acmeinsurance.common.Constants.JSON_DISPLAY_NAME;
 import static com.acmeinsurance.common.Constants.JSON_DN;
 import static com.acmeinsurance.common.Constants.JSON_EDITABLE;
-import static com.acmeinsurance.common.Constants.JSON_ENTRY;
 import static com.acmeinsurance.common.Constants.JSON_ID;
 import static com.acmeinsurance.common.Constants.JSON_ITEMS;
 import static com.acmeinsurance.common.Constants.JSON_KIND;
@@ -56,7 +55,6 @@ import static com.acmeinsurance.common.Constants.JSON_PASSWORD_CHANGED;
 import static com.acmeinsurance.common.Constants.JSON_PASSWORD_RESET;
 import static com.acmeinsurance.common.Constants.JSON_RDN;
 import static com.acmeinsurance.common.Constants.JSON_STATUS;
-import static com.acmeinsurance.common.Constants.JSON_TEMPORARY_PASSWORD;
 import static com.acmeinsurance.common.Constants.JSON_TRUNCATED;
 import static com.acmeinsurance.common.Constants.JSON_UNDERWRITING_COMPANY;
 import static com.acmeinsurance.common.Constants.KIND_AGENCY;
@@ -80,7 +78,6 @@ import static com.acmeinsurance.common.Constants.UID;
 import static com.acmeinsurance.directory.service.EntryRules.ACTION_CREATE;
 import static com.acmeinsurance.directory.service.EntryRules.ACTION_DELETE;
 import static com.acmeinsurance.directory.service.EntryRules.ACTION_LOCK;
-import static com.acmeinsurance.directory.service.EntryRules.ACTION_PASSWORD_RESET;
 import static com.acmeinsurance.directory.service.EntryRules.ACTION_UNLOCK;
 import static com.acmeinsurance.directory.service.EntryRules.ACTION_UPDATE;
 import static com.acmeinsurance.directory.service.EntryRules.IS_REQUIRED;
@@ -274,7 +271,8 @@ public class EntraEntryStore implements EntryStore {
             for (final Loaded e : find(k, q, null).stream().limit(LOOKUP_LIMIT).toList()) {
                 final Map<String, Object> m = new LinkedHashMap<>();
                 m.put(JSON_ID, e.id());
-                m.put(JSON_DN, e.dn());
+                // The pickers store dn as the field's value: in Entra that is the object (or feature) ID.
+                m.put(JSON_DN, e.id());
                 m.put(JSON_KIND, k.id());
                 m.put(JSON_KIND_LABEL, k.label());
                 m.put(JSON_LABEL, label(e));
@@ -425,18 +423,14 @@ public class EntraEntryStore implements EntryStore {
         return view(settled(k, id, EntraEntryStore::enabled));
     }
 
-    /** A random temporary password that Entra makes them change at their next sign-in; returned once. */
+    /**
+     * Not with Entra: people sign in with a one-time code emailed to them, so there is no password to reset. The
+     * app hides the button (/api/me says passwords: false).
+     */
     @Override
     public Map<String, Object> resetPassword(final Session session, final String kindId, final String id) {
-        final KindDef k = personKind(kindId);
-        final Loaded e = load(k, id);
-        final String password = EntryRules.temporaryPassword();
-        graph.patch(USERS + "/" + id, Map.of(PASSWORD_PROFILE, Map.of(PASSWORD, password, FORCE_CHANGE, true)));
-        audit.log(actor(session), ACTION_PASSWORD_RESET, k.id(), e.dn(), null);
-        final Map<String, Object> out = new LinkedHashMap<>();
-        out.put(JSON_TEMPORARY_PASSWORD, password);
-        out.put(JSON_ENTRY, view(load(k, id)));
-        return out;
+        throw ApiException.badRequest("People sign in with a one-time code sent to their email address; "
+                + "there is no password to reset");
     }
 
     // ---- finding and loading ------------------------------------------------------

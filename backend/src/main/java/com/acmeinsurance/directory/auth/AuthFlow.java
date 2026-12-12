@@ -3,7 +3,9 @@ package com.acmeinsurance.directory.auth;
 import static com.acmeinsurance.common.Constants.CACHE_NO_STORE;
 import static com.acmeinsurance.common.Constants.CLAIM_NAME;
 import static com.acmeinsurance.common.Constants.CLAIM_PREFERRED_USERNAME;
+import static com.acmeinsurance.common.Constants.CLAIM_ROLES;
 import static com.acmeinsurance.common.Constants.CLAIM_SUBJECT;
+import static com.acmeinsurance.common.Constants.CLAIM_UID;
 import static com.acmeinsurance.common.Constants.CLAIM_USER_TYPE;
 import static com.acmeinsurance.common.Constants.DIGEST_SHA_256;
 import static com.acmeinsurance.common.Constants.ERROR_FORBIDDEN;
@@ -14,6 +16,7 @@ import static com.acmeinsurance.common.Constants.HEADER_COOKIE;
 import static com.acmeinsurance.common.Constants.HEADER_LOCATION;
 import static com.acmeinsurance.common.Constants.HEADER_SET_COOKIE;
 import static com.acmeinsurance.common.Constants.JSON_NAME;
+import static com.acmeinsurance.common.Constants.JSON_PASSWORDS;
 import static com.acmeinsurance.common.Constants.JSON_PERMISSIONS;
 import static com.acmeinsurance.common.Constants.JSON_SIGNED_OUT;
 import static com.acmeinsurance.common.Constants.JSON_USERNAME;
@@ -71,15 +74,19 @@ public class AuthFlow {
     private static final String NETWORK_PATH_PREFIX = "//";
     /** /signed-out reason when the sign-in took too long or was not started here. */
     private static final String REASON_EXPIRED = "expired";
+    /** Entra app role values: feature.permission. */
+    private static final String ROLE_SEPARATOR = ".";
 
     private final OAuthClient oauth;
     private final SessionStore sessions;
     private final boolean secureCookie;
+    private final boolean passwords;
 
     public AuthFlow(final OAuthClient oauth, final SessionStore sessions, final DirectoryConfig cfg) {
         this.oauth = oauth;
         this.sessions = sessions;
         this.secureCookie = cfg.publicUrl().startsWith(SCHEME_HTTPS);
+        this.passwords = cfg.backend() != DirectoryConfig.Backend.ENTRA;
     }
 
     /** GET /auth/login?returnTo=/path */
@@ -138,6 +145,7 @@ public class AuthFlow {
         m.put(JSON_USERNAME, s.username());
         m.put(JSON_NAME, s.name());
         m.put(JSON_PERMISSIONS, List.copyOf(new TreeSet<>(s.permissions())));
+        m.put(JSON_PASSWORDS, passwords);
         return m;
     }
 
@@ -147,9 +155,18 @@ public class AuthFlow {
                 tokens.accessToken(), tokens.accessExpires(), tokens.refreshToken());
     }
 
-    /** The user's permissions of the "directory" feature, from the features claim. */
+    /**
+     * The user's permissions of the "directory" feature: from the features claim of the token service's tokens, or
+     * from the roles claim of Entra's (directory.view-entries and so on).
+     */
     static Set<String> permissions(final JwtClaims claims) {
-        return TokenService.permissions(claims, FEATURE_DIRECTORY);
+        final Set<String> out = new TreeSet<>(TokenService.permissions(claims, FEATURE_DIRECTORY));
+        if (claims.getClaimValue(CLAIM_ROLES) instanceof final List<?> roles) {
+            final String prefix = FEATURE_DIRECTORY + ROLE_SEPARATOR;
+            roles.stream().map(String::valueOf).filter(r -> r.startsWith(prefix))
+                    .forEach(r -> out.add(r.substring(prefix.length())));
+        }
+        return out;
     }
 
     /** The session ID in a Cookie header, or null. */
@@ -172,7 +189,12 @@ public class AuthFlow {
                 + (secureCookie ? COOKIE_SECURE : "");
     }
 
+    /** uid (Entra, mapped from the directory extension), else preferred_username (the token service), else sub. */
     private static String username(final JwtClaims c) {
+        final Object uid = c.getClaimValue(CLAIM_UID);
+        if (uid != null) {
+            return String.valueOf(uid);
+        }
         final Object v = c.getClaimValue(CLAIM_PREFERRED_USERNAME);
         return v == null ? String.valueOf(c.getClaimValue(CLAIM_SUBJECT)) : String.valueOf(v);
     }

@@ -14,7 +14,10 @@ is looked up by name first and only what is missing or different is changed. It 
 IDs and secrets go into the .env files named in tenant.json (sf-ldap-sync/.env, insure-ldap-sample/.env). A secret
 is created only when its .env has none (--rotate makes new ones). Secrets are never printed.
 
-  setup_tenant.py [--dry-run] [--rotate]
+  setup_tenant.py [--dry-run] [--rotate] [--staff EMAIL NAME]
+
+--staff adds (or updates) one internal user who signs in with an emailed one-time code and holds InsureDirectory's
+three permissions: the first staff member, who can then add everyone else in InsureDirectory.
 """
 
 import argparse
@@ -216,9 +219,11 @@ def api_app(g, spec):
              "userConsentDisplayName": "Access Acme Insurance apps",
              "userConsentDescription": "Lets an Acme Insurance app act as you"}
     print(f"update   {len(spec['roles'])} app roles and the access scope of {spec['displayName']}")
+    # Version 2 access tokens (issuer ...ciamlogin.com/{tenant}/v2.0), and claims from the claims-mapping policy.
     g.patch(f"/applications/{app['id']}", {"appRoles": roles,
                                             "identifierUris": [f"api://{app['appId']}"],
-                                            "api": {"oauth2PermissionScopes": [scope]}})
+                                            "api": {"oauth2PermissionScopes": [scope], "acceptMappedClaims": True,
+                                                    "requestedAccessTokenVersion": 2}})
     existing = {e["name"].split("_", 2)[2]: e
                 for e in g.get(f"/applications/{app['id']}/extensionProperties").get("value", [])}
     for x in spec["extensions"]:
@@ -275,18 +280,142 @@ def backend_app(g, spec, rotate, dry_run):
     ensure_secret(g, app, spec["displayName"], env["file"], env["clientSecret"], rotate, dry_run)
 
 
-def client_app(g, spec, rotate, dry_run):
-    app = ensure_app(g, spec["displayName"], {"web": {"redirectUris": spec["redirectUris"]}})
-    ensure_sp(g, app["appId"])
+def graph_sp(g):
+    return g.find("servicePrincipals", f"appId eq {quote(GRAPH_APP_ID)}")[0]
+
+
+def client_app(g, spec, rotate, dry_run, api=None, sign_in=None):
+    """A sign-in app: redirect URIs, permission to ask for acme-insurance-api's access scope and the OpenID scopes,
+    consented for everyone (so nobody is asked), and a secret."""
+    extra = {"web": {"redirectUris": spec["redirectUris"]}}
+    gsp = None
+    if api and sign_in:
+        gsp = graph_sp(g)
+        scope_ids = {s["value"]: s["id"] for s in gsp["oauth2PermissionScopes"]}
+        extra["requiredResourceAccess"] = [
+            {"resourceAppId": api["app"]["appId"], "resourceAccess": [{"id": api["scopeId"], "type": "Scope"}]},
+            {"resourceAppId": GRAPH_APP_ID, "resourceAccess": [{"id": scope_ids[s], "type": "Scope"}
+                                                               for s in sign_in["delegatedGraphScopes"]]}]
+    app = ensure_app(g, spec["displayName"], extra)
+    sp = ensure_sp(g, app["appId"])
+    if api and sign_in and sp != "(new)":
+        consent(g, sp, api["sp"], "access")
+        consent(g, sp, gsp["id"], " ".join(sign_in["delegatedGraphScopes"]))
     env = spec["env"]
     env_set(env["file"], env["clientId"], app["appId"], dry_run)
     ensure_secret(g, app, spec["displayName"], env["file"], env["clientSecret"], rotate, dry_run)
+
+
+def consent(g, client_sp, resource_sp, scope):
+    """Admin consent for every user: the client may ask the resource for these delegated scopes."""
+    have = g.find("oauth2PermissionGrants", f"clientId eq {quote(client_sp)} and resourceId eq {quote(resource_sp)}")
+    if have:
+        if set(have[0].get("scope", "").split()) != set(scope.split()):
+            print(f"update   consent ({scope})")
+            g.patch(f"/oauth2PermissionGrants/{have[0]['id']}", {"scope": scope})
+        return
+    print(f"consent  delegated {scope}")
+    g.post("/oauth2PermissionGrants", {"clientId": client_sp, "consentType": "AllPrincipals",
+                                       "resourceId": resource_sp, "scope": scope})
+
+
+def claims_policy(g, sign_in, api_app_id, api_sp):
+    """The claims-mapping policy on acme-insurance-api: our attributes as claims in its access tokens."""
+    ext = "extension_" + api_app_id.replace("-", "") + "_"
+    schema = []
+    for c in sign_in["claims"]:
+        entry = {"Source": "user", "JwtClaimType": c["claim"]}
+        if "extension" in c:
+            entry["ExtensionID"] = ext + c["extension"]
+        else:
+            entry["ID"] = c["user"]
+        schema.append(entry)
+    definition = json.dumps({"ClaimsMappingPolicy": {"Version": 1, "IncludeBasicClaimSet": "true",
+                                                      "ClaimsSchema": schema}})
+    name = sign_in["claimsPolicy"]
+    found = g.find("policies/claimsMappingPolicies", f"displayName eq {quote(name)}")
+    if found:
+        policy_id = found[0]["id"]
+        if found[0].get("definition") != [definition]:
+            print(f"update   claims-mapping policy {name}")
+            g.patch(f"/policies/claimsMappingPolicies/{policy_id}", {"definition": [definition]})
+    else:
+        print(f"create   claims-mapping policy {name} ({len(schema)} claims)")
+        policy_id = g.post("/policies/claimsMappingPolicies", {"displayName": name, "definition": [definition],
+                                                               "isOrganizationDefault": False}).get("id")
+    if policy_id and api_sp != "(new)":
+        assigned = g.get(f"/servicePrincipals/{api_sp}/claimsMappingPolicies").get("value", [])
+        if not any(a["id"] == policy_id for a in assigned):
+            print("assign   claims-mapping policy to acme-insurance-api")
+            g.post(f"/servicePrincipals/{api_sp}/claimsMappingPolicies/$ref",
+                   {"@odata.id": f"{GRAPH}/policies/claimsMappingPolicies/{policy_id}"})
+
+
+def user_flow(g, sign_in, app_ids):
+    """The sign-in flow: email one-time code, no sign-up, for the sign-in apps."""
+    spec = sign_in["userFlow"]
+    flows = [f for f in g.get("/identity/authenticationEventsFlows").get("value", [])
+             if f.get("displayName") == spec["displayName"]]
+    if flows:
+        flow_id = flows[0]["id"]
+        print(f"found    user flow {spec['displayName']}")
+    else:
+        print(f"create   user flow {spec['displayName']} (email one-time code, sign-up {'on' if spec['signUpAllowed'] else 'off'})")
+        flow_id = g.post("/identity/authenticationEventsFlows", {
+            "@odata.type": "#microsoft.graph.externalUsersSelfServiceSignUpEventsFlow",
+            "displayName": spec["displayName"],
+            "onInteractiveAuthFlowStart": {
+                "@odata.type": "#microsoft.graph.onInteractiveAuthFlowStartExternalUsersSelfServiceSignUp",
+                "isSignUpAllowed": spec["signUpAllowed"]},
+            "onAuthenticationMethodLoadStart": {
+                "@odata.type": "#microsoft.graph.onAuthenticationMethodLoadStartExternalUsersSelfServiceSignUp",
+                "identityProviders": [{"id": spec["identityProvider"]}]},
+        }).get("id")
+    if not flow_id:
+        return
+    linked = {a.get("appId") for a in g.get(f"/identity/authenticationEventsFlows/{flow_id}/conditions/"
+                                             "applications/includeApplications").get("value", [])}
+    for app_id in app_ids:
+        if app_id not in linked and app_id != "(new)":
+            print(f"link     app {app_id} to the user flow")
+            g.post(f"/identity/authenticationEventsFlows/{flow_id}/conditions/applications/includeApplications",
+                   {"@odata.type": "#microsoft.graph.authenticationConditionApplication", "appId": app_id})
+
+
+def add_staff(g, api, ext_prefix, domain, email, name, dry_run):
+    """An internal user with an email sign-in identity and the directory feature's roles."""
+    uid = email.split("@")[0].lower()
+    found = g.find("users", f"mail eq {quote(email)}")
+    if found:
+        user_id = found[0]["id"]
+        print(f"found    staff user {email}")
+    else:
+        print(f"create   staff user {email} ({uid})")
+        given, _, family = name.partition(" ")
+        body = {"accountEnabled": True, "displayName": name, "givenName": given, "surname": family or given,
+                "mail": email, "mailNickname": uid.replace("+", "_"),
+                "userPrincipalName": f"{uid.replace('+', '_')}@{domain}",
+                "identities": [{"signInType": "emailAddress", "issuer": domain, "issuerAssignedId": email}],
+                "passwordProfile": {"password": "Np-" + os.urandom(18).hex() + "-9Z",
+                                    "forceChangePasswordNextSignIn": False},
+                ext_prefix + "uid": uid, ext_prefix + "acmeUserType": "internal", ext_prefix + "acmeSource": "manual"}
+        user_id = g.post("/users", body).get("id")
+    if not user_id or dry_run:
+        return
+    held = {a["appRoleId"] for a in g.get(f"/users/{user_id}/appRoleAssignments").get("value", [])}
+    for role in api["app"]["appRoles"]:
+        if role["value"].startswith("directory.") and role["id"] not in held:
+            print(f"grant    {role['value']}")
+            g.post(f"/users/{user_id}/appRoleAssignments", {"principalId": user_id, "resourceId": api["sp"],
+                                                            "appRoleId": role["id"]})
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--dry-run", action="store_true", help="say what would change; change nothing")
     parser.add_argument("--rotate", action="store_true", help="make new client secrets even if .env has them")
+    parser.add_argument("--staff", nargs=2, metavar=("EMAIL", "NAME"),
+                        help="add a staff member who may use InsureDirectory (signs in with an emailed code)")
     args = parser.parse_args()
     with open(os.path.join(HERE, "tenant.json"), encoding="utf-8") as f:
         spec = json.load(f)
@@ -301,9 +430,37 @@ def main():
 
     api = api_app(g, spec["apiApp"])
     env_set("sf-ldap-sync", "ENTRA_API_APP_ID", api["appId"], args.dry_run)
+    env_set("insure-ldap-sample", "ENTRA_API_APP_ID", api["appId"], args.dry_run)
+    env_set("sf-ldap-sync", "ENTRA_AUTHORITY", f"https://{domain.split('.')[0]}.ciamlogin.com/{org['id']}",
+            args.dry_run)
+    env_set("insure-ldap-sample", "ENTRA_AUTHORITY", f"https://{domain.split('.')[0]}.ciamlogin.com/{org['id']}",
+            args.dry_run)
     backend_app(g, spec["backendApp"], args.rotate, args.dry_run)
+    sign_in = spec.get("signIn")
+    api_ctx = None
+    if api["id"] != "(new)":
+        api_ctx = {"app": api, "sp": ensure_sp(g, api["appId"]), "scopeId": spec["apiApp"]["accessScopeId"]}
+        if sign_in:
+            try:
+                claims_policy(g, sign_in, api["appId"], api_ctx["sp"])
+            except GraphError as e:
+                FAILURES.append(f"claims-mapping policy: {e}")
+                print(f"FAILED   claims-mapping policy: {e}")
+    client_ids = []
     for c in spec["clientApps"]:
-        client_app(g, c, args.rotate, args.dry_run)
+        client_app(g, c, args.rotate, args.dry_run, api_ctx, sign_in)
+        client_ids.append(env_get(c["env"]["file"], c["env"]["clientId"]) or "(new)")
+    if sign_in and api_ctx:
+        try:
+            user_flow(g, sign_in, client_ids)
+        except GraphError as e:
+            FAILURES.append(f"user flow: {e} (create it in the Entra admin center: External Identities > User "
+                            f"flows, Email one-time passcode, and add both sign-in apps)")
+            print(f"FAILED   user flow: {e}")
+    if args.staff and api_ctx:
+        api_ctx["app"] = g.get(f"/applications/{api['id']}")
+        add_staff(g, api_ctx, "extension_" + api["appId"].replace("-", "") + "_", domain, args.staff[0],
+                  args.staff[1], args.dry_run)
     if FAILURES:
         print(f"finished with {len(FAILURES)} problem(s):")
         for f in FAILURES:

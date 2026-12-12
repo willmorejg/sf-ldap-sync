@@ -200,6 +200,10 @@ public enum Constants {
     public static final String CLAIM_AUTH_TIME = "auth_time";
     public static final String CLAIM_PREFERRED_USERNAME = "preferred_username";
     public static final String CLAIM_NAME = "name";
+    /** Entra ID access tokens: the app roles the user holds (our features, feature.permission). */
+    public static final String CLAIM_ROLES = "roles";
+    /** Entra ID access tokens: the uid directory extension, mapped by the acme-insurance-claims policy. */
+    public static final String CLAIM_UID = "uid";
     public static final String CLAIM_GIVEN_NAME = "given_name";
     public static final String CLAIM_FAMILY_NAME = "family_name";
     public static final String CLAIM_EMAIL = "email";
@@ -306,6 +310,8 @@ public enum Constants {
     public static final String PARAM_TO = "to";
     /** Fields of the API's request and response bodies. */
     public static final String JSON_ID = "id";
+    /** /api/me: whether people have passwords here (false with Entra: they sign in with an emailed code). */
+    public static final String JSON_PASSWORDS = "passwords";
     public static final String JSON_DN = "dn";
     public static final String JSON_KIND = "kind";
     public static final String JSON_KIND_LABEL = "kindLabel";
@@ -409,6 +415,12 @@ public enum Constants {
      * attribute they stand for (uid, acmeUserType, ...). This one has no LDAP attribute: a group's kind of account.
      */
     public static final String EXT_ACCOUNT_LEVEL = "acmeAccountLevel";
+    /** OpenID Connect discovery, below an External ID authority (https://{sub}.ciamlogin.com/{tenant}). */
+    public static final String OIDC_DISCOVERY = "/v2.0/.well-known/openid-configuration";
+    public static final String OIDC_ISSUER = "issuer";
+    public static final String OIDC_AUTHORIZATION_ENDPOINT = "authorization_endpoint";
+    public static final String OIDC_TOKEN_ENDPOINT = "token_endpoint";
+    public static final String OIDC_JWKS_URI = "jwks_uri";
     public static final String GRAPH_EXTENSION_PREFIX = "extension_";
 
     // ---- Crypto ----------------------------------------------------------------

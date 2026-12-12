@@ -13,7 +13,7 @@ LDIF content is mapped onto Entra's own objects below.
 |---|---|---|
 | 1 | `entra/setup.sh`: app registrations, app roles, extensions, permissions, secrets | Run against the sample External ID tenant on 2026-12-11 |
 | 2 | `DIRECTORY=ldap\|entra` for InsureDirectory (people, accounts, grants, lock, reset) | Done for InsureDirectory: tested against a fake Graph, and run live against the tenant on 2026-12-11 (agency › agreement › book, member with policies, agent with grants, grant changes, lookup, lock, unlock, reset; 11/11 checks). The Salesforce sync and CSV intake still write to LDAP |
-| 3 | Sign-in through Entra for InsureDirectory and insure-ldap-sample; the token service retired | Not started |
+| 3 | Sign-in through Entra for InsureDirectory and insure-ldap-sample: Entra issues the tokens, people sign in with an emailed one-time code | InsureDirectory: signed in for real with an emailed code on 2026-12-11. insure-ldap-sample: built and tested against Entra-shaped tokens; a member's sign-in not yet tried |
 | 4 | Query builder and code generator for Graph (feature lookups to plug into apps) | Not started |
 | 5 | Migration job: OpenLDAP to Entra | Not started |
 | 6 | Retire OpenLDAP, phpLDAPadmin and the token service | Not started |
@@ -87,6 +87,49 @@ What the setup creates (all named in `entra/tenant.json`):
 Re-running is safe. App roles removed from `tenant.json` are disabled, not deleted, so their IDs are never reused.
 Graph cannot change an extension's type in place; the setup warns instead.
 
+## Step 3: signing in through Entra
+
+People sign in on Entra's page with a **one-time code emailed to them**: nobody has a password, so InsureDirectory
+shows no Reset password button in Entra mode (`/api/me` says `passwords: false`) and the API refuses one. Entra
+issues the access tokens both apps trust; the token service is no longer used for sign-in when `DIRECTORY=entra`
+(sf-ldap-sync) or `SAMPLE_AUTH=entra` (insure-ldap-sample).
+
+What `entra/setup.sh` adds for it (`signIn` in `entra/tenant.json`):
+
+- **The sign-in flow** `acme-sign-in`: email one-time passcode, sign-up off (only people InsureDirectory or the setup
+  created can sign in), linked to insure-directory and insure-sample.
+- **acme-insurance-api** issues version 2 access tokens (issuer `https://{tenant}.ciamlogin.com/{tenant}/v2.0`,
+  audience its app ID) and accepts mapped claims.
+- **The claims-mapping policy** `acme-insurance-claims` on acme-insurance-api puts our attributes into its access
+  tokens: `uid`, `user_type`, `policies`, `address_line2` (extensions) and `name`, `email`, `phone_number`,
+  `street_address`, `locality`, `region`, `postal_code`. The features come by themselves, as `roles`
+  (`directory.view-entries`, `tester`, ...).
+- **Consent** for both sign-in apps to ask for acme-insurance-api's `access` scope and `openid offline_access profile
+  email`, for everyone, so nobody is asked.
+- `ENTRA_AUTHORITY` in both `.env` files.
+- `--staff EMAIL "NAME"` adds the first staff member: an internal user with an email sign-in and the three
+  `directory.*` roles. Everyone else is added in InsureDirectory.
+
+The apps:
+
+- **InsureDirectory** (`directory/auth/EntraSignIn`): the browser goes to Entra's authorize endpoint (code + PKCE,
+  scope `openid offline_access api://{api}/access`); the backend redeems the code and refreshes with the
+  insure-directory secret, verifies the access token against Entra's published keys (issuer from discovery, audience
+  acme-insurance-api), and reads the permissions from `roles` (`directory.*`) and the user name from `uid`.
+- **insure-ldap-sample**: `SAMPLE_AUTH=entra` reads Entra's discovery document, asks for the same scope, and checks
+  tokens of type `JWT` for acme-insurance-api. It reads `uid`, `roles` (as features: `tester` and `feature.permission`),
+  `policies` (a list or one string) and the flat address claims.
+
+A staff member created through Graph with an email identity signs in with the one-time code (2026-12-11). Not yet
+verified: whether Entra puts the multi-valued `policies` extension into a member's token, and in what form.
+
+To try it: add yourself as staff, restart the backend, and sign in at http://localhost:8080 with the code Entra
+emails you.
+
+```bash
+entra/setup.sh sampleacmeinsurance.onmicrosoft.com --staff you@example.com "Your Name"
+```
+
 ## Step 2: the directory switch
 
 - `common/graph/GraphClient`: the backend's Graph client (client credentials, token cached, paging, retries on 429,
@@ -107,7 +150,7 @@ an agreement or book whose parent link still fails is deleted again. Deleting a 
 can still be refused for a few seconds ("has entries below it"); trying again shortly after works. `FakeGraph.lag(n)`
 imitates this in the tests. The setup script retries the same way when it creates a service principal for a new app.
 
-Not yet on Entra: the Salesforce sync and CSV intake (they still write to OpenLDAP), the query builder (step 4), and
-sign-in (InsureDirectory still signs staff in through the token service, which reads OpenLDAP; step 3). Lists and
+Not yet on Entra: the Salesforce sync and CSV intake (they still write to OpenLDAP), the query builder (step 4),
+and the sync trigger (`/sync/salesforce` still wants a token from the token service). Lists and
 searches read up to 5,000 users or groups and match names in the backend, which is fine for a sample tenant;
 a large tenant would want Graph's `$search` instead.

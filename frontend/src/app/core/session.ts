@@ -11,6 +11,7 @@ export class Session {
   readonly kinds = signal<KindDef[]>([]);
   readonly canEdit = computed(() => this.me()?.permissions.includes('edit-entries') ?? false);
   readonly canQuery = computed(() => this.me()?.permissions.includes('run-queries') ?? false);
+  readonly hasPasswords = computed(() => this.me()?.passwords ?? true);
 
   async load(): Promise<void> {
     const [me, kinds] = await Promise.all([firstValueFrom(this.api.me()), firstValueFrom(this.api.kinds())]);

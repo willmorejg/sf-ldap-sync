@@ -15,6 +15,11 @@ import static com.acmeinsurance.common.Constants.HEADER_RETRY_AFTER;
 import static com.acmeinsurance.common.Constants.JSON_ERROR;
 import static com.acmeinsurance.common.Constants.JSON_MESSAGE;
 import static com.acmeinsurance.common.Constants.MEDIA_TYPE_JSON;
+import static com.acmeinsurance.common.Constants.OIDC_AUTHORIZATION_ENDPOINT;
+import static com.acmeinsurance.common.Constants.OIDC_DISCOVERY;
+import static com.acmeinsurance.common.Constants.OIDC_ISSUER;
+import static com.acmeinsurance.common.Constants.OIDC_JWKS_URI;
+import static com.acmeinsurance.common.Constants.OIDC_TOKEN_ENDPOINT;
 import static com.acmeinsurance.common.Constants.PARAM_ACCESS_TOKEN;
 import static com.acmeinsurance.common.Constants.PARAM_CLIENT_SECRET;
 import static com.acmeinsurance.common.Constants.PARAM_EXPIRES_IN;
@@ -39,6 +44,14 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import org.jose4j.jwk.JsonWebKeySet;
+import org.jose4j.jwk.RsaJsonWebKey;
+import org.jose4j.jwk.RsaJwkGenerator;
+import org.jose4j.jws.AlgorithmIdentifiers;
+import org.jose4j.jws.JsonWebSignature;
+import org.jose4j.jwt.JwtClaims;
+import org.jose4j.lang.JoseException;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -59,6 +72,9 @@ public final class FakeGraph implements AutoCloseable {
     public static final String CLIENT_SECRET = "test-only-graph-secret";
     public static final String API_APP_ID = "11111111-2222-3333-4444-555555555555";
     public static final String DOMAIN = "acmetest.onmicrosoft.com";
+    /** InsureDirectory's sign-in app (insure-directory), for the code and refresh grants. */
+    public static final String SIGN_IN_CLIENT_ID = "directory-client";
+    public static final String SIGN_IN_CLIENT_SECRET = "test-only-sign-in-secret";
     private static final String VERSION = "/v1.0";
     private static final String TOKEN = "fake-graph-token";
     private static final Pattern EQ = Pattern.compile("(\\S+) eq '((?:[^']|'')*)'");
@@ -77,11 +93,21 @@ public final class FakeGraph implements AutoCloseable {
     private final AtomicInteger throttle = new AtomicInteger();
     /** Replication delay: reads by ID left before a new object shows, and stale copies after a change. */
     private final AtomicInteger lag = new AtomicInteger();
+    /** Sign-in: the key that signs access tokens, codes waiting to be redeemed, and refresh tokens. */
+    private final RsaJsonWebKey key;
+    private final Map<String, Map<String, Object>> codes = new HashMap<>();
+    private final Map<String, Map<String, Object>> refreshes = new HashMap<>();
     private final Map<String, Integer> hidden = new HashMap<>();
     private final Map<String, ObjectNode> stale = new HashMap<>();
     private final Map<String, Integer> staleReads = new HashMap<>();
 
     public FakeGraph() {
+        try {
+            key = RsaJwkGenerator.generateJwk(2048);
+            key.setKeyId("fake-key");
+        } catch (final JoseException e) {
+            throw new IllegalStateException(e);
+        }
         try {
             server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         } catch (final IOException e) {
@@ -101,6 +127,21 @@ public final class FakeGraph implements AutoCloseable {
 
     public String tokenUrl() {
         return base() + "/" + TENANT + "/oauth2/v2.0/token";
+    }
+
+    /** The issuer of the access tokens, as External ID's: {authority}/v2.0. */
+    public String issuer() {
+        return base() + "/" + TENANT + "/v2.0";
+    }
+
+    /**
+     * A code the token endpoint redeems once, for an access token for acme-insurance-api with these claims (the
+     * audience can be overridden with "aud", to test a token for something else).
+     */
+    public synchronized String issueCode(final Map<String, Object> claims) {
+        final String code = UUID.randomUUID().toString();
+        codes.put(code, new HashMap<>(claims));
+        return code;
     }
 
     /** Adds an app role to acme-insurance-api and returns its ID. */
@@ -170,7 +211,24 @@ public final class FakeGraph implements AutoCloseable {
             final Map<String, String> query = query(x.getRequestURI().getRawQuery());
             final String body = new String(x.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
             if (path.endsWith("/oauth2/v2.0/token")) {
-                token(x, body);
+                final String grant = query(body).getOrDefault("grant_type", "");
+                if ("client_credentials".equals(grant)) {
+                    token(x, body);
+                } else {
+                    signIn(x, query(body));
+                }
+                return;
+            }
+            if (path.equals("/" + TENANT + OIDC_DISCOVERY)) {
+                final String authority = base() + "/" + TENANT;
+                send(x, 200, json.createObjectNode().put(OIDC_ISSUER, issuer())
+                        .put(OIDC_AUTHORIZATION_ENDPOINT, authority + "/oauth2/v2.0/authorize")
+                        .put(OIDC_TOKEN_ENDPOINT, authority + "/oauth2/v2.0/token")
+                        .put(OIDC_JWKS_URI, authority + "/discovery/v2.0/keys"));
+                return;
+            }
+            if (path.endsWith("/discovery/v2.0/keys")) {
+                send(x, 200, json.readTree(new JsonWebKeySet(key).toJson()));
                 return;
             }
             if (!("Bearer " + TOKEN).equals(x.getRequestHeaders().getFirst(HEADER_AUTHORIZATION))) {
@@ -363,6 +421,46 @@ public final class FakeGraph implements AutoCloseable {
         }
         tokens.incrementAndGet();
         send(x, 200, json.createObjectNode().put(PARAM_ACCESS_TOKEN, TOKEN).put(PARAM_EXPIRES_IN, 3600));
+    }
+
+    /** The code and refresh grants of the sign-in app: an RS256 access token for acme-insurance-api. */
+    private void signIn(final HttpExchange x, final Map<String, String> form) throws IOException {
+        if (!SIGN_IN_CLIENT_ID.equals(form.get("client_id"))
+                || !SIGN_IN_CLIENT_SECRET.equals(form.get("client_secret"))) {
+            send(x, 401, json.createObjectNode().put(JSON_ERROR, "invalid_client"));
+            return;
+        }
+        final Map<String, Object> claims = "refresh_token".equals(form.get("grant_type"))
+                ? refreshes.remove(form.getOrDefault("refresh_token", ""))
+                : codes.remove(form.getOrDefault("code", ""));
+        if (claims == null) {
+            send(x, 400, json.createObjectNode().put(JSON_ERROR, "invalid_grant"));
+            return;
+        }
+        final JwtClaims c = new JwtClaims();
+        c.setIssuer(issuer());
+        c.setAudience(String.valueOf(claims.getOrDefault("aud", API_APP_ID)));
+        c.setSubject(UUID.randomUUID().toString());
+        c.setIssuedAtToNow();
+        c.setExpirationTimeMinutesInTheFuture(60);
+        claims.forEach((k, v) -> {
+            if (!"aud".equals(k)) {
+                c.setClaim(k, v);
+            }
+        });
+        final JsonWebSignature jws = new JsonWebSignature();
+        jws.setPayload(c.toJson());
+        jws.setKey(key.getPrivateKey());
+        jws.setKeyIdHeaderValue(key.getKeyId());
+        jws.setAlgorithmHeaderValue(AlgorithmIdentifiers.RSA_USING_SHA256);
+        final String refresh = UUID.randomUUID().toString();
+        refreshes.put(refresh, claims);
+        try {
+            send(x, 200, json.createObjectNode().put(PARAM_ACCESS_TOKEN, jws.getCompactSerialization())
+                    .put("refresh_token", refresh).put(PARAM_EXPIRES_IN, 3600).put("token_type", "Bearer"));
+        } catch (final JoseException e) {
+            throw new IOException(e);
+        }
     }
 
     private static List<ObjectNode> filter(final Iterable<ObjectNode> all, final String filter) {

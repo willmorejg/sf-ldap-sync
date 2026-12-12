@@ -38,6 +38,21 @@ public record TestEntraConfig(FakeGraph graph) implements EntraConfig {
     }
 
     @Override
+    public Optional<String> authority() {
+        return Optional.of(graph.base() + "/" + FakeGraph.TENANT);
+    }
+
+    @Override
+    public Optional<String> directoryClientId() {
+        return Optional.of(FakeGraph.SIGN_IN_CLIENT_ID);
+    }
+
+    @Override
+    public Optional<String> directoryClientSecret() {
+        return Optional.of(FakeGraph.SIGN_IN_CLIENT_SECRET);
+    }
+
+        @Override
     public String graphUrl() {
         return graph.graphUrl();
     }
