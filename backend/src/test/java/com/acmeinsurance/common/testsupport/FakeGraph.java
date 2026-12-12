@@ -76,6 +76,7 @@ public final class FakeGraph implements AutoCloseable {
     /** InsureDirectory's sign-in app (insure-directory), for the code and refresh grants. */
     public static final String SIGN_IN_CLIENT_ID = "directory-client";
     public static final String SIGN_IN_CLIENT_SECRET = "test-only-sign-in-secret";
+    private static final String UPN = "userPrincipalName";
     private static final String VERSION = "/v1.0";
     private static final String TOKEN = "fake-graph-token";
     private static final Pattern EQ = Pattern.compile("(\\S+) eq '((?:[^']|'')*)'");
@@ -83,11 +84,11 @@ public final class FakeGraph implements AutoCloseable {
 
     private final ObjectMapper json = new ObjectMapper();
     private final HttpServer server;
-    private final Map<String, ObjectNode> users = new LinkedHashMap<>();
+    private Map<String, ObjectNode> users = new LinkedHashMap<>();
     private final Map<String, ObjectNode> groups = new LinkedHashMap<>();
     /** group ID to the IDs of its members (users and groups). */
-    private final Map<String, Set<String>> members = new HashMap<>();
-    private final Map<String, ObjectNode> assignments = new LinkedHashMap<>();
+    private Map<String, Set<String>> members = new HashMap<>();
+    private Map<String, ObjectNode> assignments = new LinkedHashMap<>();
     private final ArrayNode appRoles = json.createArrayNode();
     private final String servicePrincipal = UUID.randomUUID().toString();
     private final AtomicInteger tokens = new AtomicInteger();
@@ -99,8 +100,19 @@ public final class FakeGraph implements AutoCloseable {
     private final Map<String, Map<String, Object>> codes = new HashMap<>();
     private final Map<String, Map<String, Object>> refreshes = new HashMap<>();
     private final Map<String, Integer> hidden = new HashMap<>();
+    private final Set<String> unindexed = new LinkedHashSet<>();
+    private boolean searchLags;
+    /** Refusals left for deletes of a grant: Graph answers 404 while it is new, and the grant stays. */
+    private final AtomicInteger refusedRevokes = new AtomicInteger();
+    /** While set, what reads of users, their memberships and their app roles still show. */
+    private Frozen frozen;
+    private final AtomicInteger writes = new AtomicInteger();
     private final Map<String, ObjectNode> stale = new HashMap<>();
     private final Map<String, Integer> staleReads = new HashMap<>();
+
+    private record Frozen(Map<String, ObjectNode> users, Map<String, Set<String>> members,
+                          Map<String, ObjectNode> assignments) {
+    }
 
     public FakeGraph() {
         try {
@@ -160,6 +172,83 @@ public final class FakeGraph implements AutoCloseable {
         u.put(GRAPH_ID, id).put("accountEnabled", true);
         users.put(id, u);
         return id;
+    }
+
+    /** Puts a group as is (for example a client made by hand) and returns its ID. */
+    public synchronized String putGroup(final Map<String, Object> fields) {
+        final ObjectNode g = json.valueToTree(fields);
+        final String id = UUID.randomUUID().toString();
+        g.put(GRAPH_ID, id);
+        groups.put(id, g);
+        return id;
+    }
+
+    public synchronized void putMember(final String groupId, final String memberId) {
+        members.computeIfAbsent(groupId, k -> new LinkedHashSet<>()).add(memberId);
+    }
+
+    /** The only group, or user, whose property has this value; null when there is none. */
+    public synchronized JsonNode groupWith(final String property, final String value) {
+        return with(groups, property, value);
+    }
+
+    public synchronized JsonNode userWith(final String property, final String value) {
+        return with(users, property, value);
+    }
+
+    private static JsonNode with(final Map<String, ObjectNode> store, final String property, final String value) {
+        final List<ObjectNode> found = store.values().stream().filter(o -> value.equals(o.path(property).asText()))
+                .toList();
+        if (found.size() > 1) {
+            throw new IllegalStateException(found.size() + " objects have " + property + " = " + value);
+        }
+        return found.isEmpty() ? null : found.getFirst();
+    }
+
+    public synchronized int userCount() {
+        return users.size();
+    }
+
+    public synchronized int groupCount() {
+        return groups.size();
+    }
+
+    /** Writes (POST, PATCH, DELETE) sent to Graph so far. */
+    public int writes() {
+        return writes.get();
+    }
+
+    /** While on, searches do not show objects made since: Graph's index lags behind reads by ID. */
+    public synchronized void searchLags(final boolean on) {
+        unindexed.clear();
+        searchLags = on;
+    }
+
+    /** The next n deletes of a membership or an app role assignment answer 404, as for a grant seconds old. */
+    public void refuseRevokes(final int n) {
+        refusedRevokes.set(n);
+    }
+
+    /** The next n reads of this object by ID answer 404, as a replica that has not seen it yet. */
+    public synchronized void hide(final String id, final int n) {
+        hidden.put(id, n);
+    }
+
+    /** While on, every read of users, their memberships and their app roles answers as things are now. */
+    public synchronized void freezeUserReads(final boolean on) {
+        if (!on) {
+            frozen = null;
+            return;
+        }
+        final Map<String, Set<String>> m = new HashMap<>();
+        members.forEach((k, v) -> m.put(k, new LinkedHashSet<>(v)));
+        frozen = new Frozen(copy(users), m, copy(assignments));
+    }
+
+    private static Map<String, ObjectNode> copy(final Map<String, ObjectNode> store) {
+        final Map<String, ObjectNode> out = new LinkedHashMap<>();
+        store.forEach((k, v) -> out.put(k, v.deepCopy()));
+        return out;
     }
 
     public synchronized JsonNode user(final String id) {
@@ -242,6 +331,9 @@ public final class FakeGraph implements AutoCloseable {
                 error(x, 429, "TooManyRequests", "slow down");
                 return;
             }
+            if (!"GET".equals(x.getRequestMethod())) {
+                writes.incrementAndGet();
+            }
             route(x, x.getRequestMethod(), path.substring(VERSION.length()), query,
                     body.isBlank() ? null : (ObjectNode) json.readTree(body));
         }
@@ -260,6 +352,14 @@ public final class FakeGraph implements AutoCloseable {
             final boolean match = q.getOrDefault("$filter", "").contains(API_APP_ID);
             send(x, 200, page(match ? List.of(json.createObjectNode().put(GRAPH_ID, servicePrincipal)) : List.of(),
                     q, path));
+        } else if ("users".equals(root) && "GET".equals(method) && frozen != null) {
+            final Frozen now = new Frozen(users, members, assignments);
+            show(frozen);
+            try {
+                objects(x, method, users, p, q, body, path);
+            } finally {
+                show(now);
+            }
         } else if ("users".equals(root) || "groups".equals(root)) {
             objects(x, method, "users".equals(root) ? users : groups, p, q, body, path);
         } else {
@@ -267,12 +367,18 @@ public final class FakeGraph implements AutoCloseable {
         }
     }
 
+    private void show(final Frozen f) {
+        users = f.users();
+        members = f.members();
+        assignments = f.assignments();
+    }
+
     private void objects(final HttpExchange x, final String method, final Map<String, ObjectNode> store,
                          final String[] p, final Map<String, String> q, final ObjectNode body, final String path)
             throws IOException {
         if (p.length == 1) {
             if ("POST".equals(method)) {
-                if (emailTaken(x, null, body)) {
+                if (emailTaken(x, null, body) || nameTaken(x, body)) {
                     return;
                 }
                 final String id = UUID.randomUUID().toString();
@@ -281,16 +387,20 @@ public final class FakeGraph implements AutoCloseable {
                     body.put("accountEnabled", body.path("accountEnabled").asBoolean(true));
                 }
                 store.put(id, body);
+                if (searchLags) {
+                    unindexed.add(id);
+                }
                 if (lag.get() > 0) {
                     hidden.put(id, lag.get());
                 }
                 send(x, 201, body);
             } else {
-                send(x, 200, page(filter(store.values(), q.get("$filter")), q, path));
+                send(x, 200, page(filter(store.values(), q.get("$filter")).stream()
+                        .filter(o -> !unindexed.contains(o.path(GRAPH_ID).asText())).toList(), q, path));
             }
             return;
         }
-        final String id = p[1];
+        final String id = store == users ? userId(p[1]) : p[1];
         final ObjectNode o = store.get(id);
         if (o == null || !ID.matcher(id).matches()) {
             error(x, 404, "Request_ResourceNotFound", "Resource '" + id + "' does not exist");
@@ -311,6 +421,24 @@ public final class FakeGraph implements AutoCloseable {
         } else {
             related(x, method, id, p, q, body, path);
         }
+    }
+
+    /** A user can be named by ID or by sign-in name (userPrincipalName). */
+    private String userId(final String idOrName) {
+        final String name = URLDecoder.decode(idOrName, StandardCharsets.UTF_8);
+        return users.values().stream().filter(u -> name.equalsIgnoreCase(u.path(UPN).asText()))
+                .map(u -> u.path(GRAPH_ID).asText()).findFirst().orElse(idOrName);
+    }
+
+    /** Refuses, as Entra does, a second user with the same sign-in name. */
+    private boolean nameTaken(final HttpExchange x, final ObjectNode body) throws IOException {
+        final String name = body.path(UPN).asText("");
+        if (name.isEmpty() || users.values().stream().noneMatch(u -> name.equalsIgnoreCase(u.path(UPN).asText()))) {
+            return false;
+        }
+        error(x, 400, "Request_BadRequest",
+                "Another object with the same value for property userPrincipalName already exists.");
+        return true;
     }
 
     /** Refuses, as Entra does, a sign-in address that another user has. */
@@ -375,6 +503,10 @@ public final class FakeGraph implements AutoCloseable {
     private void related(final HttpExchange x, final String method, final String id, final String[] p,
                          final Map<String, String> q, final ObjectNode body, final String path) throws IOException {
         final String rel = p[2];
+        if ("DELETE".equals(method) && refusedRevokes.getAndUpdate(n -> Math.max(0, n - 1)) > 0) {
+            error(x, 404, "Request_ResourceNotFound", "Resource '" + p[3] + "' does not exist");
+            return;
+        }
         if ("memberOf".equals(rel)) {
             final List<ObjectNode> of = new ArrayList<>();
             members.forEach((g, m) -> {
@@ -388,8 +520,10 @@ public final class FakeGraph implements AutoCloseable {
             below(id, below);
             send(x, 200, page(below, q, path));
         } else if ("members".equals(rel) && "GET".equals(method)) {
-            send(x, 200, page(members.getOrDefault(id, Set.of()).stream().filter(groups::containsKey)
-                    .map(groups::get).toList(), q, path));
+            final boolean groupsOnly = p.length > 3; // .../members/microsoft.graph.group
+            send(x, 200, page(members.getOrDefault(id, Set.of()).stream()
+                    .filter(m -> groups.containsKey(m) || !groupsOnly && users.containsKey(m))
+                    .map(m -> groups.containsKey(m) ? groups.get(m) : users.get(m)).toList(), q, path));
         } else if ("members".equals(rel) && "POST".equals(method)) {
             final String ref = body.path(GRAPH_ODATA_ID).asText();
             final String member = ref.substring(ref.lastIndexOf('/') + 1);
@@ -405,7 +539,11 @@ public final class FakeGraph implements AutoCloseable {
             }
             send(x, 204, null);
         } else if ("members".equals(rel) && "DELETE".equals(method)) {
-            members.getOrDefault(id, new LinkedHashSet<>()).remove(p[3]);
+            if (!members.getOrDefault(id, new LinkedHashSet<>()).remove(p[3])) {
+                error(x, 400, "Request_BadRequest", "The source resource object or one of the objects being referenced"
+                        + " do not exist.");
+                return;
+            }
             send(x, 204, null);
         } else if ("appRoleAssignments".equals(rel)) {
             assignmentsOf(x, method, id, p, q, body, path);
@@ -435,6 +573,10 @@ public final class FakeGraph implements AutoCloseable {
                         .anyMatch(r -> r.path(GRAPH_ID).asText().equals(body.path(GRAPH_APP_ROLE_ID).asText()));
                 if (!known || !servicePrincipal.equals(body.path(GRAPH_RESOURCE_ID).asText())) {
                     error(x, 400, "Request_BadRequest", "no such app role");
+                    return;
+                }
+                if (rolesOf(id).contains(body.path(GRAPH_APP_ROLE_ID).asText())) {
+                    error(x, 409, "Request_MultipleObjectsWithSameKeyValue", "EntitlementGrant entry already exists.");
                     return;
                 }
                 final String aid = UUID.randomUUID().toString();

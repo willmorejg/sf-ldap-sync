@@ -531,11 +531,12 @@ token service) and Camel REST (InsureDirectory, the sync trigger) are logged ali
 
 ## Microsoft Entra ID (in progress)
 
-`DIRECTORY=entra` points InsureDirectory at a Microsoft Entra ID tenant through Microsoft Graph instead of
-OpenLDAP (`DIRECTORY=ldap`, the default). `entra/setup.sh <tenant>` prepares the tenant from `entra/tenant.json` and
-writes the `ENTRA_*` values to `.env`. People become users, accounts become nested security groups, features become
-app roles; staff sign in with an emailed code, and the query builder writes Microsoft Graph code. The sync still uses OpenLDAP for
-now. Details, setup steps and status: [docs/entra.md](docs/entra.md).
+`DIRECTORY=entra` points InsureDirectory, the Salesforce sync and the CSV intake at a Microsoft Entra ID tenant
+through Microsoft Graph instead of OpenLDAP (`DIRECTORY=ldap`, the default). `entra/setup.sh <tenant>` prepares the
+tenant from `entra/tenant.json` and writes the `ENTRA_*` values to `.env`. People become users, accounts become nested
+security groups, features become app roles; staff sign in with an emailed code, and the query builder writes Microsoft
+Graph code. The sync then no longer updates OpenLDAP, CSV files cannot use DNs, and `/sync/salesforce` wants Entra's
+access token. Details, setup steps and status: [docs/entra.md](docs/entra.md).
 
 ## Next steps
 

@@ -12,7 +12,7 @@ LDIF content is mapped onto Entra's own objects below.
 | Step | What | State |
 |---|---|---|
 | 1 | `entra/setup.sh`: app registrations, app roles, extensions, permissions, secrets | Run against the sample External ID tenant on 2026-12-11 |
-| 2 | `DIRECTORY=ldap\|entra` for InsureDirectory (people, accounts, grants, lock, reset) | Done for InsureDirectory: tested against a fake Graph, and run live against the tenant on 2026-12-11 (agency › agreement › book, member with policies, agent with grants, grant changes, lookup, lock, unlock, reset; 11/11 checks). The Salesforce sync and CSV intake still write to LDAP |
+| 2 | `DIRECTORY=ldap\|entra` for InsureDirectory (people, accounts, grants, lock, reset), the Salesforce sync and the CSV intake | Done for InsureDirectory: tested against a fake Graph, and run live against the tenant on 2026-12-11 (agency › agreement › book, member with policies, agent with grants, grant changes, lookup, lock, unlock, reset; 11/11 checks). The Salesforce sync, its trigger and the CSV intake: tested against a fake Graph, and run live against the tenant on 2026-12-12 with made-up Salesforce records and CSV files; no real Salesforce org yet |
 | 3 | Sign-in through Entra for InsureDirectory and insure-ldap-sample: Entra issues the tokens, people sign in with an emailed one-time code | InsureDirectory: signed in for real with an emailed code on 2026-12-11. insure-ldap-sample: a member added in InsureDirectory signed in and saw their policies on 2026-12-12 |
 | 4 | Query builder and code generator for Graph (feature lookups to plug into apps) | Built. Every kind of generated code compiled and run against the tenant on 2026-12-12 (15 combinations, plus the token check with local tokens) |
 | 5 | Migration job: OpenLDAP to Entra | Not started |
@@ -201,6 +201,31 @@ an agreement or book whose parent link still fails is deleted again. Deleting a 
 can still be refused for a few seconds ("has entries below it"); trying again shortly after works. `FakeGraph.lag(n)`
 imitates this in the tests. The setup script retries the same way when it creates a service principal for a new app.
 
-Not yet on Entra: the Salesforce sync and CSV intake (they still write to OpenLDAP), and the sync trigger (`/sync/salesforce` still wants a token from the token service). Lists and
-searches read up to 5,000 users or groups and match names in the backend, which is fine for a sample tenant;
+### The Salesforce sync and the CSV intake
+
+They follow the same switch: with `DIRECTORY=entra` they write to Entra **and no longer to OpenLDAP**. Schedules,
+the inbox folders, the safety limits, ownership by source and `DRY_RUN` work as before.
+
+- `sync/SyncTarget` is the directory as the two see it, with `sync/ldap` (the former code, unchanged in behaviour) and
+  `sync/entra`.
+- A CSV file's `accounts` column takes `sf:<Salesforce ID>`, `client:<client ID>` or a group's object ID, and its
+  `features` column `feature` or `feature/permission`. DNs are refused: Entra has none.
+- A person needs an email address to sign in. One without it is created with a warning. An empty email in the source
+  keeps the address Entra has, and an address somebody else signs in with fails that row or agent only.
+- People who leave Salesforce, and CSV rows with `active=false`, are disabled (`accountEnabled: false`) and marked
+  `acmeDeactivated`.
+- `/sync/salesforce` needs Entra's access token for acme-insurance-api with `sync.run-sync` among its `roles`. The app
+  role can only be given to people, and the apps keep their tokens on the server, so there is **no ready way yet to
+  get such a token for curl**; the schedule and the run at startup do not need one.
+
+**Runs that follow each other quickly.** The sync compares with what Graph shows, which can be behind (searches
+most of all). So it remembers the groups it made or deleted for an hour (`RecentGroups`) and
+the people it wrote for 15 minutes (`RecentPeople`), in memory. Someone the sync just wrote and you then delete in the
+Entra admin center is therefore missed until that time is over or the backend restarts.
+
+**A grant only seconds old can refuse to be taken away.** Graph answers 404 and the grant stays (seen on the tenant on
+2026-12-12, for memberships and app roles). `EntraObjects` retries for about 15 seconds, and if the grant is still
+listed it reports an error: a 404 is never taken for "already gone" by itself.
+
+Lists and searches read up to 5,000 users or groups and match names in the backend, which is fine for a sample tenant;
 a large tenant would want Graph's `$search` instead.

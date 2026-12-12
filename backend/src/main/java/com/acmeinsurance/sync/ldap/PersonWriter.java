@@ -15,9 +15,6 @@ import static com.acmeinsurance.common.Constants.PERMANENT_LOCK;
 import static com.acmeinsurance.common.Constants.PWD_ACCOUNT_LOCKED_TIME;
 import static com.acmeinsurance.common.Constants.PWD_POLICY_SUBENTRY;
 import static com.acmeinsurance.common.Constants.SN;
-import static com.acmeinsurance.common.Constants.SOURCE_CSV;
-import static com.acmeinsurance.common.Constants.SOURCE_CSV_LEGACY_PREFIX;
-import static com.acmeinsurance.common.Constants.SOURCE_MANUAL;
 import static com.acmeinsurance.common.Constants.UID;
 import static com.acmeinsurance.sync.core.SyncReport.COUNT_ADOPTED;
 import static com.acmeinsurance.sync.core.SyncReport.COUNT_CREATED;
@@ -27,6 +24,7 @@ import static com.acmeinsurance.sync.core.SyncReport.COUNT_RENAMED;
 import static com.acmeinsurance.sync.core.SyncReport.COUNT_SKIPPED_INACTIVE;
 import static com.acmeinsurance.sync.core.SyncReport.COUNT_UNCHANGED;
 import static com.acmeinsurance.sync.core.SyncReport.COUNT_UPDATED;
+import static com.acmeinsurance.sync.core.SyncReport.key;
 
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -40,6 +38,7 @@ import java.util.Set;
 import java.util.function.Predicate;
 
 import com.acmeinsurance.common.ldap.DnUtil;
+import com.acmeinsurance.sync.core.Ownership;
 import com.acmeinsurance.sync.core.PersonSpec;
 import com.acmeinsurance.sync.core.SyncReport;
 import com.acmeinsurance.sync.core.ValueDiff;
@@ -151,26 +150,12 @@ public final class PersonWriter {
         return checkOwner(byUid, spec, p, r);
     }
 
-    /**
-     * Whether {@code source} owns an entry marked {@code owner}. The CSV feeds used
-     * to write csv-internal, csv-members and csv-other; "csv" owns those too and
-     * rewrites them on the next update.
-     */
-    static boolean owns(final String source, final String owner) {
-        if (owner == null) {
-            return false;
-        }
-        return source.equalsIgnoreCase(owner)
-                || SOURCE_CSV.equalsIgnoreCase(source)
-                        && owner.toLowerCase(Locale.ROOT).startsWith(SOURCE_CSV_LEGACY_PREFIX);
-    }
-
     private Located checkOwner(final SearchResultEntry e, final PersonSpec spec, final Profile p, final SyncReport r) {
         String owner = e.getAttributeValue(ACME_SOURCE);
-        if (owns(p.source(), owner)) {
+        if (Ownership.owns(p.source(), owner)) {
             return new Located(e, true);
         }
-        if (SOURCE_MANUAL.equalsIgnoreCase(owner)) {
+        if (Ownership.byHand(owner)) {
             owner = null; // made by hand, marked as such
         }
         if (owner == null && p.adoptUnowned()) {

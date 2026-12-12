@@ -16,11 +16,13 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import com.acmeinsurance.common.graph.EntraObjects;
+import com.acmeinsurance.common.graph.EntraTenant;
+import com.acmeinsurance.common.graph.EntraTokens;
 import com.acmeinsurance.common.graph.GraphClient;
 import com.acmeinsurance.common.testsupport.FakeGraph;
 import com.acmeinsurance.common.testsupport.TestEntraConfig;
 import com.acmeinsurance.common.web.ApiException;
-import com.acmeinsurance.directory.auth.EntraSignIn;
 import com.acmeinsurance.directory.db.AuditLog;
 import com.acmeinsurance.directory.db.Database;
 import com.acmeinsurance.directory.db.SavedQueries;
@@ -53,9 +55,10 @@ class EntraQueryServiceTest {
                 entra.graphScope(), FakeGraph.CLIENT_ID, FakeGraph.CLIENT_SECRET), new ObjectMapper());
         tenant = new EntraTenant(graph, entra);
         final Database db = new Database(cfg);
-        entries = new EntraEntryStore(graph, new Kinds(cfg), new AuditLog(db), entra, tenant, cfg);
+        entries = new EntraEntryStore(graph, new Kinds(cfg), new AuditLog(db), tenant,
+                new EntraObjects(graph, entra, tenant), cfg);
         queries = new EntraQueryService(graph, tenant, new SavedQueries(db), new ObjectMapper(),
-                new EntraSignIn(entra, new ObjectMapper()), cfg);
+                new EntraTokens(entra, new ObjectMapper()), cfg);
     }
 
     @AfterEach

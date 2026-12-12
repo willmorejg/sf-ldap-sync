@@ -20,6 +20,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import com.acmeinsurance.common.graph.EntraObjects;
+import com.acmeinsurance.common.graph.EntraTenant;
 import com.acmeinsurance.common.graph.GraphClient;
 import com.acmeinsurance.common.testsupport.FakeGraph;
 import com.acmeinsurance.common.testsupport.TestEntraConfig;
@@ -59,7 +61,9 @@ class EntraEntryStoreTest {
         final GraphClient graph = new GraphClient(new GraphClient.Settings(fake.tokenUrl(), fake.graphUrl(),
                 entra.graphScope(), FakeGraph.CLIENT_ID, FakeGraph.CLIENT_SECRET), new ObjectMapper());
         audit = new AuditLog(new Database(cfg));
-        entries = new EntraEntryStore(graph, new Kinds(cfg), audit, entra, new EntraTenant(graph, entra), cfg);
+        final EntraTenant tenant = new EntraTenant(graph, entra);
+        entries = new EntraEntryStore(graph, new Kinds(cfg), audit, tenant, new EntraObjects(graph, entra, tenant),
+                cfg);
         session = new Session("s1", Instant.now());
         session.update("csr1", "CSR One", Set.of("view-entries", "edit-entries"), "at", Instant.now(), "rt");
     }

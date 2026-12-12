@@ -69,6 +69,7 @@ services:
       LOG_JSON: ${LOG_JSON:-false}
       HTTP_LOG_ENABLED: ${HTTP_LOG_ENABLED:-true}
       # Directory: ldap (OpenLDAP, above) or entra (Microsoft Entra ID; entra/setup.sh fills the ENTRA_* values).
+      # InsureDirectory, the Salesforce sync and the CSV intake all follow it.
       DIRECTORY: ${DIRECTORY:-ldap}
       ENTRA_TENANT_ID: ${ENTRA_TENANT_ID:-}
       ENTRA_DOMAIN: ${ENTRA_DOMAIN:-}

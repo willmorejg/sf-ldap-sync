@@ -1,4 +1,4 @@
-# People who are not in Salesforce: drop CSV files into
+# People who are not in Salesforce, for the directory in use (DIRECTORY=ldap or entra): drop CSV files into
 #   inbox/internal/  home office staff
 #   inbox/members/   insureds
 #   inbox/other/     anyone else

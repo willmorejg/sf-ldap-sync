@@ -29,10 +29,11 @@ import java.util.TreeMap;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
+import com.acmeinsurance.common.graph.EntraTenant;
+import com.acmeinsurance.common.graph.EntraTokens;
 import com.acmeinsurance.common.graph.GraphClient;
 import com.acmeinsurance.common.web.ApiException;
 import com.acmeinsurance.directory.DirectoryConfig;
-import com.acmeinsurance.directory.auth.EntraSignIn;
 import com.acmeinsurance.directory.auth.Session;
 import com.acmeinsurance.directory.db.SavedQueries;
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -96,16 +97,16 @@ public class EntraQueryService {
     private final EntraTenant tenant;
     private final SavedQueries saved;
     private final ObjectMapper json;
-    private final EntraSignIn signIn;
+    private final EntraTokens issuer;
     private final int maxResults;
 
     public EntraQueryService(final GraphClient graph, final EntraTenant tenant, final SavedQueries saved,
-                             final ObjectMapper json, final EntraSignIn signIn, final DirectoryConfig cfg) {
+                             final ObjectMapper json, final EntraTokens issuer, final DirectoryConfig cfg) {
         this.graph = graph;
         this.tenant = tenant;
         this.saved = saved;
         this.json = json;
-        this.signIn = signIn;
+        this.issuer = issuer;
         this.maxResults = cfg.query().maxResults();
     }
 
@@ -158,8 +159,8 @@ public class EntraQueryService {
         out.put("apiAppId", tenant.apiAppId());
         out.put("servicePrincipalId", tenant.apiServicePrincipal());
         // For code that checks a token itself
-        out.put("issuer", signIn.endpoints().issuer());
-        out.put("jwksUri", signIn.endpoints().jwks());
+        out.put("issuer", issuer.endpoints().issuer());
+        out.put("jwksUri", issuer.endpoints().jwks());
         out.put("features", features);
         out.put("users", properties(EntraTenant.USER_PROPERTIES, EntraTenant.USER_EXTENSIONS));
         out.put("groups", properties(EntraTenant.GROUP_PROPERTIES, EntraTenant.GROUP_EXTENSIONS));

@@ -12,6 +12,11 @@ Camel generates its OpenAPI document from that definition and serves it at
 token service whose `features` claim holds `sync: run-sync`; `SyncGuard` checks it
 in-process before anything else, on both the enabled and the disabled routes.
 
+The service plans and compares; a `SyncTarget` reads and writes the directory. The diagrams show
+`DIRECTORY=ldap` (`LdapSalesforceRun`, `PersonWriter`). With `DIRECTORY=entra`, `EntraSalesforceRun`,
+`EntraAccounts` and `EntraPeople` do the same steps on groups and users through Microsoft Graph, and the trigger
+wants Entra's access token with the `sync.run-sync` role. What differs is in [entra.md](../entra.md).
+
 ## Triggers
 
 Every trigger calls the same `fullSync()`. It is a complete, idempotent comparison,

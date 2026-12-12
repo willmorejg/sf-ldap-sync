@@ -1,4 +1,4 @@
-# Salesforce -> OpenLDAP. All logic lives in SalesforceSyncService; these routes
+# Salesforce -> the directory in use (DIRECTORY=ldap: OpenLDAP, entra: Microsoft Entra ID). All logic lives in SalesforceSyncService; these routes
 # only decide when it runs. With sync.salesforce.enabled=false (SF_ENABLED=false)
 # none of them is created, so the app (and the CSV intake) runs without
 # Salesforce credentials.
@@ -32,7 +32,8 @@
 
 # Manual trigger and last result, as REST DSL so camel-quarkus-openapi-java can
 # describe them at /openapi. Both need an access token with sync: run-sync
-# (syncGuard checks it before anything else, and answers 401 or 403):
+# (syncGuard checks it before anything else, and answers 401 or 403). With DIRECTORY=entra
+# that is Entra's token for acme-insurance-api, with sync.run-sync among its roles:
 #   curl -X POST -H "Authorization: Bearer $TOKEN" localhost:8080/sync/salesforce
 #   curl -H "Authorization: Bearer $TOKEN" localhost:8080/sync/salesforce
 # The REST endpoints always exist, so the OpenAPI document always lists them. With
@@ -45,7 +46,8 @@
     description: >-
       Run the Salesforce sync on demand and read its last report. Needs
       Authorization: Bearer with an access token whose features claim holds
-      sync: run-sync.
+      sync: run-sync (with DIRECTORY=entra, Entra's access token for
+      acme-insurance-api, whose roles claim holds sync.run-sync).
     post:
       - id: runSalesforceSync
         description: Run a full Salesforce sync now and wait for its report

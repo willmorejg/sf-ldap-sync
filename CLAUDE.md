@@ -38,7 +38,7 @@ The schema follows the earlier design: `acmeUser`, `acmeAccountAccess` (holding
 | Part | State |
 |---|---|
 | `openldap/` (config LDIFs, entrypoint, Containerfile) | Loaded and exercised against a real slapd 2.6.10; `openldap/smoke-test.sh` passes 39/39 (2026-11-21, on the migrated compose volumes; 32/32 on a fresh load before the svc-directory checks) |
-| `backend/` | Built 2026-11-21 from the three apps. Java 25 / Quarkus 3.40.1 LTS (Camel 4.22). 164 tests pass against one in-memory directory (`common/testsupport/TestDirectory`, ppolicy simulated by an interceptor): sync with its trigger (56), token service (17), InsureDirectory (71, 38 of them on a fake Microsoft Graph and Entra sign-in), shared code with the request log (20). The image build runs them (context: repo root). Run against the live stack: InsureDirectory sign-in, CRUD, ownership and CSRF refusals, query builder, audit; sync trigger 401/403/503; checked with a script and headless Chrome. Starts without Salesforce credentials and without OpenLDAP (pools open on first use) |
+| `backend/` | Built 2026-11-21 from the three apps. Java 25 / Quarkus 3.40.1 LTS (Camel 4.22). 202 tests pass (2026-12-12) against one in-memory directory (`common/testsupport/TestDirectory`, ppolicy simulated by an interceptor): sync with its trigger (on LDAP and on a fake Microsoft Graph), token service, InsureDirectory (on both as well, with Entra sign-in), shared code with the request log (20). The image build runs them (context: repo root). Run against the live stack: InsureDirectory sign-in, CRUD, ownership and CSRF refusals, query builder, audit; sync trigger 401/403/503; checked with a script and headless Chrome. Starts without Salesforce credentials and without OpenLDAP (pools open on first use) |
 | sync | `core/` compiles with `-Xlint:all`. With `SF_ENABLED=false` only CSV intake runs. Salesforce not yet exercised |
 | token service | Run end to end against real slapd 2.6.10 on 2026-11-19: reset forces a password change on the login page, claims correct, lockout blocks sign-in and refresh. OpenAPI at `/q/openapi` from annotations |
 | phpLDAPadmin (in the openldap image) | 1.2.6.7 from Ubuntu, on nginx + php8.3-fpm, port 8090 on the host. Checked 2026-11-20: admin login, entry/feature/client views, schema list, tree |
@@ -226,7 +226,15 @@ The schema follows the earlier design: `acmeUser`, `acmeAccountAccess` (holding
   address. Query builder (step 4): `/api/me` `directory` picks the page; `pages/graph-query.ts` builds the request and
   the code, `EntraQueryService` runs only whitelisted read-only paths; compile and run every flavour against the tenant
   when the generators change. Account grants are DIRECT memberships: transitive ones and the groups claim also name the
-  accounts above a grant. Still on LDAP: the sync and its trigger's token, CSV intake.
+  accounts above a grant.
+  The sync and CSV intake follow `DIRECTORY` too (2026-12-12): `SalesforceSyncService` and `CsvIntakeService` know only
+  `sync/SyncTarget` (`SyncTargetProducer` picks `sync/ldap` or `sync/entra`); `SyncGuard` then wants Entra's token with
+  role `sync.run-sync`. `common/graph/EntraObjects` (reads, writes, grants, retries) and `EntraTokens` (verification)
+  are shared with InsureDirectory. Graph lag rules, each learnt from a live run: a 404 on removing a new grant does NOT
+  mean it is gone (`revoke` retries, then fails if still listed); "already exist" comes as 400 or 409 and means done,
+  but never swallow it for a user write (a taken email says it too); `RecentGroups`/`RecentPeople` must stay, or quick
+  runs make duplicates and miss grants. `FakeGraph` imitates these (`searchLags`, `freezeUserReads`, `hide`,
+  `refuseRevokes`). No way yet to get a token for the trigger by hand with Entra.
 - Recreating only openldap under podman-compose fails while backend depends on it: remove
   backend, then openldap (`podman rm -f`), then `podman-compose up -d`. Volumes are kept.
 

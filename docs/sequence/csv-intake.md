@@ -10,6 +10,10 @@ Every row is an upsert, so dropping the same file again is safe. A row with
 `active=false` locks the entry, and rows never delete anything. All three feeds
 write `acmeSource=csv`.
 
+With `DIRECTORY=entra` the same service writes to Microsoft Entra ID instead: `LdapCsvFeed` and
+`PersonWriter` are replaced by `EntraCsvFeed` and `EntraPeople`, which reach Graph as acme-directory-backend.
+The diagram shows OpenLDAP; what differs in Entra is in [entra.md](../entra.md).
+
 ```mermaid
 sequenceDiagram
     autonumber

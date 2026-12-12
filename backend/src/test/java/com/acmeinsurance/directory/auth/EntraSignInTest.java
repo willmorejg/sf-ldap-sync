@@ -14,6 +14,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import com.acmeinsurance.common.graph.EntraConfig;
+import com.acmeinsurance.common.graph.EntraTokens;
 import com.acmeinsurance.common.testsupport.FakeGraph;
 import com.acmeinsurance.common.testsupport.TestEntraConfig;
 import com.acmeinsurance.common.web.ApiException;
@@ -29,7 +31,8 @@ class EntraSignInTest {
     @BeforeEach
     void setUp() {
         fake = new FakeGraph();
-        signIn = new EntraSignIn(new TestEntraConfig(fake), new ObjectMapper());
+        final EntraConfig cfg = new TestEntraConfig(fake);
+        signIn = new EntraSignIn(cfg, new EntraTokens(cfg, new ObjectMapper()));
     }
 
     @AfterEach
