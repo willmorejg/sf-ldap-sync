@@ -28,6 +28,7 @@ import com.acmeinsurance.common.Constants;
 import com.acmeinsurance.sync.SyncConfig;
 import com.acmeinsurance.sync.core.SalesforceIds;
 import com.acmeinsurance.sync.ldap.LdapDirectory;
+import com.acmeinsurance.sync.ldap.LdapSyncTarget;
 import com.acmeinsurance.common.testsupport.TestDirectory;
 import com.unboundid.ldap.sdk.Modification;
 import com.unboundid.ldap.sdk.ModificationType;
@@ -368,7 +369,8 @@ final class SalesforceSyncServiceTest {
                 .withMapping(SyncConfig.class)
                 .withSources(new PropertiesConfigSource(props, "test", 500))
                 .build();
-        return new SalesforceSyncService(config.getConfigMapping(SyncConfig.class), sf, () -> directory);
+        final SyncConfig cfg = config.getConfigMapping(SyncConfig.class);
+        return new SalesforceSyncService(cfg, sf, new LdapSyncTarget(cfg, () -> directory));
     }
 
     /** The agreement's acmeUnderwritingCompanyDN, normalized; null when it has none. */

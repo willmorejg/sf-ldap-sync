@@ -38,12 +38,12 @@ The schema follows the earlier design: `acmeUser`, `acmeAccountAccess` (holding
 | Part | State |
 |---|---|
 | `openldap/` (config LDIFs, entrypoint, Containerfile) | Loaded and exercised against a real slapd 2.6.10; `openldap/smoke-test.sh` passes 39/39 (2026-11-21, on the migrated compose volumes; 32/32 on a fresh load before the svc-directory checks) |
-| `backend/` | Built 2026-11-21 from the three apps. Java 25 / Quarkus 3.40.1 LTS (Camel 4.22). 126 tests pass against one in-memory directory (`common/testsupport/TestDirectory`, ppolicy simulated by an interceptor): sync core + integration (49), token service (17), InsureDirectory (34), sync trigger (4), request log (14). The image build runs them (context: repo root). Run against the live stack: InsureDirectory sign-in, CRUD, ownership and CSRF refusals, query builder, audit; sync trigger 401/403/503; checked with a script and headless Chrome. Starts without Salesforce credentials and without OpenLDAP (pools open on first use) |
+| `backend/` | Built 2026-11-21 from the three apps. Java 25 / Quarkus 3.40.1 LTS (Camel 4.22). 216 tests pass (2026-12-12) against one in-memory directory (`common/testsupport/TestDirectory`, ppolicy simulated by an interceptor): sync with its trigger (on LDAP and on a fake Microsoft Graph), token service, InsureDirectory (on both as well, with Entra sign-in), shared code with the request log (20). The image build runs them (context: repo root). Run against the live stack: InsureDirectory sign-in, CRUD, ownership and CSRF refusals, query builder, audit; sync trigger 401/403/503; checked with a script and headless Chrome. Starts without Salesforce credentials and without OpenLDAP (pools open on first use) |
 | sync | `core/` compiles with `-Xlint:all`. With `SF_ENABLED=false` only CSV intake runs. Salesforce not yet exercised |
 | token service | Run end to end against real slapd 2.6.10 on 2026-11-19: reset forces a password change on the login page, claims correct, lockout blocks sign-in and refresh. OpenAPI at `/q/openapi` from annotations |
 | phpLDAPadmin (in the openldap image) | 1.2.6.7 from Ubuntu, on nginx + php8.3-fpm, port 8090 on the host. Checked 2026-11-20: admin login, entry/feature/client views, schema list, tree |
 | Container images and compose | Two services, openldap and backend, under podman-compose 1.5. Live server migrated with `2026-11-21-consolidate-backend.sh`; the `auth-keys` and `directory-data` volumes carried over |
-| `frontend/` (InsureDirectory UI) | Angular 22: builds, 10 vitest tests, 55 Playwright tests with the API mocked (`npm run e2e`, CI: `frontend.yml`) and 5 against the live stack (`npm run e2e:live`, 2026-12-01). Checked at desktop and 390px. The query builder shows Results and Java code as tabs (Results first; a run switches back); it generates Java (`pages/query-code.ts`, UnboundID or JNDI); both outputs were compiled with `-Xlint:all` and run against the live directory on 2026-11-21 |
+| `frontend/` (InsureDirectory UI) | Angular 22: builds, 16 vitest tests, 72 Playwright tests with the API mocked (`npm run e2e`, CI: `frontend.yml`) and 5 against the live stack (`npm run e2e:live`, 2026-12-01). Checked at desktop and 390px. The query builder shows Results and Java code as tabs (Results first; a run switches back); it generates Java (`pages/query-code.ts`, UnboundID or JNDI); both outputs were compiled with `-Xlint:all` and run against the live directory on 2026-11-21 |
 | Documentation | `docs/`: index, schema requirements, Mermaid sequence diagrams (2026-11-20); all diagrams render with Mermaid 11 |
 
 ## Do first
@@ -206,6 +206,38 @@ The schema follows the earlier design: `acmeUser`, `acmeAccountAccess` (holding
   for every profile. insure-ldap-sample has a copy (`sample/log`) and sends its trace ID on as `traceparent`; keep
   the masking rules in step. Run against the live compose stack on 2026-12-05 (JSON format, sign-in through the
   sample with one trace ID in both apps' logs).
+- Microsoft Entra ID (2026-12-11, branch `feat/use-entra`; `docs/entra.md`): `DIRECTORY=ldap|entra`
+  (`directory.backend`) picks InsureDirectory's store. `EntryService` (bean `entries`) only binds the request and
+  delegates to `LdapEntryStore` (the former EntryService) or `EntraEntryStore`; rules both follow are in `EntryRules`.
+  Both answer in LDAP attribute names, so the UI is unchanged. Entra mapping: people are users (standard properties +
+  directory extensions `extension_<api app ID>_<name>`), accounts and underwriting companies are security groups
+  (`acmeAccountLevel` = kind ID, nested parent > child), features are acme-insurance-api's app roles
+  (`feature.permission`; ids `feature:<name>` and role GUIDs), grants are memberships and app role assignments.
+  `common/graph/GraphClient` is the Graph client (no SDK); `FakeGraph` (testsupport) stands in for Graph in tests.
+  `entra/tenant.json` + `entra/setup.sh` (Azure CLI in a container, `setup_tenant.py`, stdlib only) prepare the
+  tenant; app role IDs in tenant.json must never change. Graph is eventually consistent: after a write the store
+  re-reads until the change shows (`settled`, `related`, `addMember`); `FakeGraph.lag(n)` imitates it. A lookup's
+  `dn` is what the UI's pickers save, so in Entra it is the object ID. Sign-in (step 3): `OAuthClient` hands over to
+  `EntraSignIn` (OIDC code + PKCE, Entra's access token for acme-insurance-api, permissions from `roles`, user name
+  from `uid`); people sign in with an emailed one-time code, so there are no passwords to reset (`/api/me`
+  `passwords: false` hides the button). Sign-out must go on to Entra's
+  `end_session_endpoint` (`signOutUrl` in the `/auth/logout` answer), or Entra signs the next person straight in; it
+  returns to `/auth/callback` with no parameters. Email is the sign-in identity, unique per tenant; never the administrator's
+  address. Query builder (step 4): `/api/me` `directory` picks the page; `pages/graph-query.ts` builds the request and
+  the code, `EntraQueryService` runs only whitelisted read-only paths; compile and run every flavour against the tenant
+  when the generators change. Account grants are DIRECT memberships: transitive ones and the groups claim also name the
+  accounts above a grant.
+  The sync and CSV intake follow `DIRECTORY` too (2026-12-12): `SalesforceSyncService` and `CsvIntakeService` know only
+  `sync/SyncTarget` (`SyncTargetProducer` picks `sync/ldap` or `sync/entra`); `SyncGuard` then wants Entra's token with
+  role `sync.run-sync`. `common/graph/EntraObjects` (reads, writes, grants, retries) and `EntraTokens` (verification)
+  are shared with InsureDirectory. Graph lag rules, each learnt from a live run: a 404 on removing a new grant does NOT
+  mean it is gone (`revoke` retries, then fails if still listed); "already exist" comes as 400 or 409 and means done,
+  but never swallow it for a user write (a taken email says it too); `RecentGroups`/`RecentPeople` must stay, or quick
+  runs make duplicates and miss grants. `FakeGraph` imitates these (`searchLags`, `freezeUserReads`, `hide`,
+  `refuseRevokes`).
+  InsureDirectory's Salesforce sync page (2026-12-12; `SyncRuns`, `/api/sync/salesforce`) starts a run in the
+  background with the session's `run-sync` (`AuthFlow.permissions` adds it from the `sync` feature). UI paths must not
+  start with `/sync`. `sync/migration` is the read-only report before the copy (step 5; Move to Entra page).
 - Recreating only openldap under podman-compose fails while backend depends on it: remove
   backend, then openldap (`podman rm -f`), then `podman-compose up -d`. Volumes are kept.
 

@@ -79,7 +79,9 @@ import { EntryForm } from '../shared/entry-form';
                   } @else {
                     <button type="button" (click)="lock()" [disabled]="busy()">Lock</button>
                   }
-                  <button type="button" (click)="reset()" [disabled]="busy()">Reset password</button>
+                  @if (session.hasPasswords()) {
+                    <button type="button" (click)="reset()" [disabled]="busy()">Reset password</button>
+                  }
                 </div>
               }
             </section>

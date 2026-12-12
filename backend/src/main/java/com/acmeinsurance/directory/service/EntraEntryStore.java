@@ -1,0 +1,876 @@
+package com.acmeinsurance.directory.service;
+
+import static com.acmeinsurance.common.Constants.ACME_ACCOUNT_DN;
+import static com.acmeinsurance.common.Constants.ACME_DEACTIVATED;
+import static com.acmeinsurance.common.Constants.ACME_FEATURE_DN;
+import static com.acmeinsurance.common.Constants.ACME_SOURCE;
+import static com.acmeinsurance.common.Constants.ACME_UNDERWRITING_COMPANY_DN;
+import static com.acmeinsurance.common.Constants.ACME_USER_TYPE;
+import static com.acmeinsurance.common.Constants.CN;
+import static com.acmeinsurance.common.Constants.DESCRIPTION;
+import static com.acmeinsurance.common.Constants.DISPLAY_NAME;
+import static com.acmeinsurance.common.Constants.EXT_ACCOUNT_LEVEL;
+import static com.acmeinsurance.common.Constants.GIVEN_NAME;
+import static com.acmeinsurance.common.Constants.GRAPH_ACCOUNT_ENABLED;
+import static com.acmeinsurance.common.Constants.GRAPH_ID;
+import static com.acmeinsurance.common.Constants.JSON_ATTRIBUTES;
+import static com.acmeinsurance.common.Constants.JSON_CN;
+import static com.acmeinsurance.common.Constants.JSON_CREATED;
+import static com.acmeinsurance.common.Constants.JSON_DEACTIVATED;
+import static com.acmeinsurance.common.Constants.JSON_DELETABLE;
+import static com.acmeinsurance.common.Constants.JSON_DELETED;
+import static com.acmeinsurance.common.Constants.JSON_DESCRIPTION;
+import static com.acmeinsurance.common.Constants.JSON_DISPLAY_NAME;
+import static com.acmeinsurance.common.Constants.JSON_DN;
+import static com.acmeinsurance.common.Constants.JSON_EDITABLE;
+import static com.acmeinsurance.common.Constants.JSON_ID;
+import static com.acmeinsurance.common.Constants.JSON_ITEMS;
+import static com.acmeinsurance.common.Constants.JSON_KIND;
+import static com.acmeinsurance.common.Constants.JSON_KIND_LABEL;
+import static com.acmeinsurance.common.Constants.JSON_LABEL;
+import static com.acmeinsurance.common.Constants.JSON_LABELS;
+import static com.acmeinsurance.common.Constants.JSON_LIMIT;
+import static com.acmeinsurance.common.Constants.JSON_LOCKED;
+import static com.acmeinsurance.common.Constants.JSON_LOCKED_UNTIL_UNLOCKED;
+import static com.acmeinsurance.common.Constants.JSON_MAIL;
+import static com.acmeinsurance.common.Constants.JSON_MANAGED_BY;
+import static com.acmeinsurance.common.Constants.JSON_META;
+import static com.acmeinsurance.common.Constants.JSON_MODIFIED;
+import static com.acmeinsurance.common.Constants.JSON_MODIFIED_BY;
+import static com.acmeinsurance.common.Constants.JSON_PARENT_ID;
+import static com.acmeinsurance.common.Constants.JSON_PARENT_LABEL;
+import static com.acmeinsurance.common.Constants.JSON_PASSWORD_CHANGED;
+import static com.acmeinsurance.common.Constants.JSON_PASSWORD_RESET;
+import static com.acmeinsurance.common.Constants.JSON_RDN;
+import static com.acmeinsurance.common.Constants.JSON_STATUS;
+import static com.acmeinsurance.common.Constants.JSON_TRUNCATED;
+import static com.acmeinsurance.common.Constants.JSON_UNDERWRITING_COMPANY;
+import static com.acmeinsurance.common.Constants.KIND_AGENCY;
+import static com.acmeinsurance.common.Constants.KIND_AGREEMENT;
+import static com.acmeinsurance.common.Constants.KIND_BOOK;
+import static com.acmeinsurance.common.Constants.KIND_CLIENT;
+import static com.acmeinsurance.common.Constants.KIND_FEATURE;
+import static com.acmeinsurance.common.Constants.KIND_PERMISSION;
+import static com.acmeinsurance.common.Constants.KIND_UNDERWRITING_COMPANY;
+import static com.acmeinsurance.common.Constants.MAIL;
+import static com.acmeinsurance.common.Constants.SN;
+import static com.acmeinsurance.common.Constants.SOURCE_MANUAL;
+import static com.acmeinsurance.common.Constants.UID;
+import static com.acmeinsurance.common.graph.EntraObjects.AND;
+import static com.acmeinsurance.common.graph.EntraObjects.EQ;
+import static com.acmeinsurance.common.graph.EntraObjects.GRAPH_DESCRIPTION;
+import static com.acmeinsurance.common.graph.EntraObjects.GRAPH_DISPLAY_NAME;
+import static com.acmeinsurance.common.graph.EntraObjects.GROUPS;
+import static com.acmeinsurance.common.graph.EntraObjects.IDENTITIES;
+import static com.acmeinsurance.common.graph.EntraObjects.MEMBER_GROUPS;
+import static com.acmeinsurance.common.graph.EntraObjects.MEMBER_OF_GROUPS;
+import static com.acmeinsurance.common.graph.EntraObjects.SCAN_LIMIT;
+import static com.acmeinsurance.common.graph.EntraObjects.SELECT;
+import static com.acmeinsurance.common.graph.EntraObjects.SETTLE_ATTEMPTS;
+import static com.acmeinsurance.common.graph.EntraObjects.UPN;
+import static com.acmeinsurance.common.graph.EntraObjects.USERS;
+import static com.acmeinsurance.common.graph.EntraObjects.text;
+import static com.acmeinsurance.common.graph.EntraTenant.GROUP_EXTENSIONS;
+import static com.acmeinsurance.directory.service.EntryRules.ACTION_CREATE;
+import static com.acmeinsurance.directory.service.EntryRules.ACTION_DELETE;
+import static com.acmeinsurance.directory.service.EntryRules.ACTION_LOCK;
+import static com.acmeinsurance.directory.service.EntryRules.ACTION_UNLOCK;
+import static com.acmeinsurance.directory.service.EntryRules.ACTION_UPDATE;
+import static com.acmeinsurance.directory.service.EntryRules.IS_REQUIRED;
+import static com.acmeinsurance.directory.service.EntryRules.LOOKUP_LIMIT;
+import static com.acmeinsurance.directory.service.EntryRules.actor;
+import static com.acmeinsurance.directory.service.EntryRules.editable;
+import static com.acmeinsurance.directory.service.EntryRules.fullName;
+import static com.acmeinsurance.directory.service.EntryRules.single;
+import static com.acmeinsurance.directory.service.EntryRules.sourceName;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.function.Predicate;
+import java.util.regex.Pattern;
+
+import com.acmeinsurance.common.graph.EntraObjects;
+import com.acmeinsurance.common.graph.EntraTenant;
+import com.acmeinsurance.common.graph.GraphClient;
+import com.acmeinsurance.common.graph.GraphException;
+import com.acmeinsurance.common.web.ApiException;
+import com.acmeinsurance.directory.DirectoryConfig;
+import com.acmeinsurance.directory.auth.Session;
+import com.acmeinsurance.directory.db.AuditLog;
+import com.acmeinsurance.directory.model.FieldDef;
+import com.acmeinsurance.directory.model.KindDef;
+import com.acmeinsurance.directory.model.Kinds;
+import com.fasterxml.jackson.databind.JsonNode;
+
+import jakarta.enterprise.context.ApplicationScoped;
+
+/**
+ * InsureDirectory's entries in Microsoft Entra ID, through Microsoft Graph (DIRECTORY=entra; docs/entra.md):
+ * <ul>
+ * <li>People are users. Standard fields map to Graph's user properties; the rest (uid, user type, policy numbers,
+ * source, ...) are directory extensions owned by the acme-insurance-api app registration.</li>
+ * <li>Agencies, agreements, books, clients and underwriting companies are security groups, told apart by the
+ * acmeAccountLevel extension. An agreement is a member of its agency, a book of its agreement.</li>
+ * <li>Features and permissions are acme-insurance-api's app roles (feature.permission, or the feature alone when
+ * it has no permissions). They are read-only here: entra/tenant.json defines them.</li>
+ * <li>An account grant is membership of the account's group; a feature grant is an app role assignment.</li>
+ * </ul>
+ * The ownership rules and the JSON are those of {@link LdapEntryStore}.
+ */
+@ApplicationScoped
+public class EntraEntryStore implements EntryStore {
+
+    /** Group kinds: a group's acmeAccountLevel is its kind's ID. */
+    private static final Set<String> GROUP_KINDS =
+            Set.of(KIND_AGENCY, KIND_AGREEMENT, KIND_BOOK, KIND_CLIENT, KIND_UNDERWRITING_COMPANY);
+    /** Kinds an account grant may name (a person's memberships of other groups are not grants). */
+    private static final Set<String> ACCOUNT_KINDS = Set.of(KIND_AGENCY, KIND_AGREEMENT, KIND_BOOK, KIND_CLIENT);
+    private static final String FEATURE_ID_PREFIX = "feature:";
+    private static final Pattern OBJECT_ID = Pattern.compile("[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}");
+    private static final String PATH_SEPARATOR = " / ";
+    private static final String NO_SUCH = "no such ";
+
+    private static final String CREATED_DATE_TIME = "createdDateTime";
+    private static final String PASSWORD_CHANGED = "lastPasswordChangeDateTime";
+
+    /** A user or group as read, in LDAP terms. */
+    private record Loaded(KindDef kind, String id, JsonNode node, Map<String, List<String>> attrs,
+                          Map<String, String> labels, String parentId, String parentLabel, String label, String dn,
+                          Map<String, String> assignments) {
+    }
+
+    /** @param dn the name in the audit log: the sign-in name, or the path of an account */
+    private record Created(String id, String dn) {
+    }
+
+    private final GraphClient graph;
+    private final Kinds kinds;
+    private final AuditLog audit;
+    private final EntraTenant tenant;
+    private final EntraObjects objects;
+    private final int listLimit;
+
+    public EntraEntryStore(final GraphClient graph, final Kinds kinds, final AuditLog audit, final EntraTenant tenant,
+                           final EntraObjects objects, final DirectoryConfig cfg) {
+        this.graph = graph;
+        this.kinds = kinds;
+        this.audit = audit;
+        this.tenant = tenant;
+        this.objects = objects;
+        this.listLimit = cfg.query().listLimit();
+    }
+
+    // ---- reading ----------------------------------------------------------------
+
+    @Override
+    public Map<String, Object> list(final String kindId, final String q, final String parentId) {
+        final KindDef k = kind(kindId);
+        final String parentLabel = parentId == null || parentId.isBlank() ? null : parent(k, parentId).label();
+        final List<Map<String, Object>> items = new ArrayList<>();
+        boolean truncated = false;
+        for (final Loaded e : find(k, q, parentId)) {
+            if (items.size() == listLimit) {
+                truncated = true;
+                break;
+            }
+            items.add(summary(e));
+        }
+        items.sort(Comparator.comparing(m -> String.valueOf(m.get(JSON_RDN)).toLowerCase(Locale.ROOT)));
+        final Map<String, Object> out = new LinkedHashMap<>();
+        out.put(JSON_KIND, k.id());
+        out.put(JSON_PARENT_ID, parentId);
+        out.put(JSON_PARENT_LABEL, parentLabel);
+        out.put(JSON_TRUNCATED, truncated);
+        out.put(JSON_LIMIT, listLimit);
+        out.put(JSON_ITEMS, items);
+        return out;
+    }
+
+    @Override
+    public Map<String, Object> get(final String kindId, final String id) {
+        final KindDef k = kind(kindId);
+        return view(load(k, id));
+    }
+
+    @Override
+    public List<Map<String, Object>> lookup(final String kindIds, final String q) {
+        final List<Map<String, Object>> out = new ArrayList<>();
+        if (kindIds == null || kindIds.isBlank()) {
+            return out;
+        }
+        for (final String kindId : kindIds.split(",")) {
+            final KindDef k = kind(kindId.trim());
+            for (final Loaded e : find(k, q, null).stream().limit(LOOKUP_LIMIT).toList()) {
+                final Map<String, Object> m = new LinkedHashMap<>();
+                m.put(JSON_ID, e.id());
+                // The pickers store dn as the field's value: in Entra that is the object (or feature) ID.
+                m.put(JSON_DN, e.id());
+                m.put(JSON_KIND, k.id());
+                m.put(JSON_KIND_LABEL, k.label());
+                m.put(JSON_LABEL, label(e));
+                m.put(JSON_DISPLAY_NAME, first(e.attrs(), DISPLAY_NAME));
+                out.add(m);
+            }
+        }
+        out.sort(Comparator.comparing(m -> String.valueOf(m.get(JSON_LABEL)).toLowerCase(Locale.ROOT)));
+        return out;
+    }
+
+    // ---- changing ---------------------------------------------------------------
+
+    @Override
+    public Map<String, Object> create(final Session session, final String kindId, final Map<String, Object> body) {
+        final KindDef k = kind(kindId);
+        refuseRoles(k);
+        final Map<String, List<String>> values = EntryRules.values(k, body, EntraEntryStore::isReference);
+        EntryRules.requireFields(k, values);
+        final Created made = k.person() ? createPerson(k, values) : createGroup(k, values, body);
+        audit.log(actor(session), ACTION_CREATE, k.id(), made.dn(), "attributes: " + String.join(", ",
+                values.entrySet().stream().filter(x -> !x.getValue().isEmpty()).map(Map.Entry::getKey).toList()));
+        return view(settled(k, made.id(), e -> reflects(e, values)));
+    }
+
+    private Created createPerson(final KindDef k, final Map<String, List<String>> values) {
+        if (values.getOrDefault(CN, List.of()).isEmpty()) {
+            values.put(CN, List.of(fullName(values.get(GIVEN_NAME), values.get(SN))));
+        }
+        final String uid = single(values.get(UID), UID);
+        if (!objects.findUsers(ext(UID) + EQ + GraphClient.literal(uid), 1).isEmpty()) {
+            throw ApiException.conflict("The user name " + uid + " is taken");
+        }
+        final JsonNode created = EntraObjects.writeUser(() -> graph.post(USERS,
+                objects.newUser(uid, k.userType(), SOURCE_MANUAL, values)), first(values, MAIL));
+        final String id = created.path(GRAPH_ID).asText();
+        grant(id, List.of(), values.getOrDefault(ACME_ACCOUNT_DN, List.of()));
+        assign(id, Map.of(), values.getOrDefault(ACME_FEATURE_DN, List.of()));
+        return new Created(id, created.path(UPN).asText(objects.signInName(uid)));
+    }
+
+    private Created createGroup(final KindDef k, final Map<String, List<String>> values,
+                                final Map<String, Object> body) {
+        final String cn = single(values.get(CN), CN);
+        final String parentId = body == null ? null : (String) body.get(JSON_PARENT_ID);
+        final Loaded parent = k.parentKind() == null ? null : parent(k, parentId);
+        if (taken(k, cn, parent)) {
+            throw ApiException.conflict(k.label() + " " + cn + " already exists"
+                    + (parent == null ? "" : " under " + parent.label()));
+        }
+        final String id = graph.post(GROUPS, newGroup(k, cn, values)).path(GRAPH_ID).asText();
+        if (parent == null) {
+            return new Created(id, cn);
+        }
+        try {
+            objects.addMember(parent.id(), id);
+        } catch (final GraphException e) {
+            // Without its parent the group is not an agreement or book of anything: take it back.
+            graph.delete(GROUPS + "/" + id);
+            throw e;
+        }
+        return new Created(id, parent.label() + PATH_SEPARATOR + cn);
+    }
+
+    @Override
+    public Map<String, Object> update(final Session session, final String kindId, final String id,
+                                      final Map<String, Object> body) {
+        final KindDef k = kind(kindId);
+        refuseRoles(k);
+        final Loaded e = load(k, id);
+        final String owner = EntryRules.owner(first(e.attrs(), ACME_SOURCE));
+        final Set<String> editable = editable(k, owner);
+        final Map<String, List<String>> wanted = EntryRules.values(k, body, EntraEntryStore::isReference);
+        if (k.person() && wanted.containsKey(CN) && wanted.get(CN).isEmpty()) {
+            wanted.put(CN, List.of(fullName(wanted.getOrDefault(GIVEN_NAME, e.attrs().get(GIVEN_NAME)),
+                    wanted.getOrDefault(SN, e.attrs().get(SN)))));
+        }
+        final Map<String, List<String>> changes = new LinkedHashMap<>();
+        for (final Map.Entry<String, List<String>> w : wanted.entrySet()) {
+            final FieldDef f = k.field(w.getKey()).orElseThrow();
+            if (Set.copyOf(e.attrs().getOrDefault(f.attribute(), List.of())).equals(Set.copyOf(w.getValue()))) {
+                continue;
+            }
+            if (f.attribute().equalsIgnoreCase(k.rdnAttribute())) {
+                throw ApiException.badRequest(f.label() + " cannot be changed");
+            }
+            if (f.required() && w.getValue().isEmpty()) {
+                throw ApiException.badRequest(f.label() + IS_REQUIRED);
+            }
+            if (!editable.contains(f.attribute())) {
+                throw ApiException.conflict(f.label() + " is maintained by " + sourceName(owner) + "; change it there");
+            }
+            changes.put(f.attribute(), w.getValue());
+        }
+        if (!changes.isEmpty()) {
+            apply(e, changes);
+            audit.log(actor(session), ACTION_UPDATE, k.id(), e.dn(), "changed: " + String.join(", ",
+                    changes.keySet()));
+        }
+        return view(settled(k, id, x -> reflects(x, changes)));
+    }
+
+    @Override
+    public Map<String, Object> delete(final Session session, final String kindId, final String id) {
+        final KindDef k = kind(kindId);
+        refuseRoles(k);
+        final Loaded e = load(k, id);
+        final String owner = EntryRules.owner(first(e.attrs(), ACME_SOURCE));
+        if (owner != null) {
+            throw ApiException.conflict("This entry is maintained by " + sourceName(owner)
+                    + "; remove it there, or the next sync recreates it");
+        }
+        if (k.person()) {
+            graph.delete(USERS + "/" + id);
+        } else {
+            if (k.childKind() != null && !objects.related(GROUPS + "/" + id + MEMBER_GROUPS + "?" + SELECT + GRAPH_ID)
+                    .isEmpty()) {
+                throw ApiException.conflict("This " + k.label().toLowerCase(Locale.ROOT)
+                        + " has entries below it; delete them first");
+            }
+            graph.delete(GROUPS + "/" + id);
+        }
+        audit.log(actor(session), ACTION_DELETE, k.id(), e.dn(), null);
+        return Map.of(JSON_DELETED, true, JSON_DN, e.dn());
+    }
+
+    /** Locks a person: their account is disabled, so they cannot sign in until unlocked. */
+    @Override
+    public Map<String, Object> lock(final Session session, final String kindId, final String id) {
+        final KindDef k = personKind(kindId);
+        final Loaded e = load(k, id);
+        if (e.node().path(GRAPH_ACCOUNT_ENABLED).asBoolean(true)) {
+            graph.patch(USERS + "/" + id, Map.of(GRAPH_ACCOUNT_ENABLED, false));
+            audit.log(actor(session), ACTION_LOCK, k.id(), e.dn(), null);
+        }
+        return view(settled(k, id, x -> !enabled(x)));
+    }
+
+    /** Enables the account again, unless the person's source deactivated them. */
+    @Override
+    public Map<String, Object> unlock(final Session session, final String kindId, final String id) {
+        final KindDef k = personKind(kindId);
+        final Loaded e = load(k, id);
+        if (first(e.attrs(), ACME_DEACTIVATED) != null) {
+            throw ApiException.conflict("Deactivated by " + sourceName(EntryRules.owner(first(e.attrs(),
+                    ACME_SOURCE))) + ", which would lock them again; reactivate them there");
+        }
+        if (!e.node().path(GRAPH_ACCOUNT_ENABLED).asBoolean(true)) {
+            graph.patch(USERS + "/" + id, Map.of(GRAPH_ACCOUNT_ENABLED, true));
+            audit.log(actor(session), ACTION_UNLOCK, k.id(), e.dn(), null);
+        }
+        return view(settled(k, id, EntraEntryStore::enabled));
+    }
+
+    /**
+     * Not with Entra: people sign in with a one-time code emailed to them, so there is no password to reset. The
+     * app hides the button (/api/me says passwords: false).
+     */
+    @Override
+    public Map<String, Object> resetPassword(final Session session, final String kindId, final String id) {
+        throw ApiException.badRequest("People sign in with a one-time code sent to their email address; "
+                + "there is no password to reset");
+    }
+
+    // ---- finding and loading ------------------------------------------------------
+
+    private KindDef kind(final String id) {
+        return kinds.find(id).orElseThrow(() -> ApiException.notFound("no such kind of entry: " + id));
+    }
+
+    private KindDef personKind(final String id) {
+        final KindDef k = kind(id);
+        if (!k.person()) {
+            throw ApiException.badRequest(k.plural() + " have no password or lock");
+        }
+        return k;
+    }
+
+    private static void refuseRoles(final KindDef k) {
+        if (KIND_FEATURE.equals(k.id()) || KIND_PERMISSION.equals(k.id())) {
+            throw ApiException.badRequest("In Entra, features and permissions are app roles of acme-insurance-api: "
+                    + "change them in entra/tenant.json and run entra/setup.sh");
+        }
+    }
+
+    /** Entries of a kind (below a parent, for agreements, books and permissions) whose names contain q. */
+    private List<Loaded> find(final KindDef k, final String q, final String parentId) {
+        final List<Loaded> all;
+        if (k.person()) {
+            all = objects.findUsers(ext(ACME_USER_TYPE) + EQ + GraphClient.literal(k.userType()), SCAN_LIMIT).stream()
+                    .map(u -> person(k, u)).toList();
+        } else if (GROUP_KINDS.contains(k.id())) {
+            all = accountsOf(k, parentId);
+        } else {
+            all = roleEntries(k, parentId);
+        }
+        if (q == null || q.isBlank()) {
+            return all;
+        }
+        final String needle = q.trim().toLowerCase(Locale.ROOT);
+        return all.stream().filter(e -> searchable(e).stream()
+                .anyMatch(v -> v.toLowerCase(Locale.ROOT).contains(needle))).toList();
+    }
+
+    private List<Loaded> accountsOf(final KindDef k, final String parentId) {
+        final List<JsonNode> nodes;
+        if (k.parentKind() == null) {
+            nodes = objects.findGroups(ext(EXT_ACCOUNT_LEVEL) + EQ + GraphClient.literal(k.id()), SCAN_LIMIT);
+        } else {
+            if (parentId == null || parentId.isBlank()) {
+                return objects.findGroups(ext(EXT_ACCOUNT_LEVEL) + EQ + GraphClient.literal(k.id()), SCAN_LIMIT)
+                        .stream().map(g -> group(k, g, null)).toList();
+            }
+            final Loaded parent = parent(k, parentId);
+            nodes = objects.related(GROUPS + "/" + parent.id() + MEMBER_GROUPS + "?" + SELECT + objects.groupSelect())
+                    .stream().filter(g -> k.id().equals(text(g, ext(EXT_ACCOUNT_LEVEL)))).toList();
+            return nodes.stream().map(g -> group(k, g, parent)).toList();
+        }
+        return nodes.stream().map(g -> group(k, g, null)).toList();
+    }
+
+    private Loaded load(final KindDef k, final String id) {
+        final String noSuch = NO_SUCH + k.label().toLowerCase(Locale.ROOT);
+        if (KIND_FEATURE.equals(k.id()) || KIND_PERMISSION.equals(k.id())) {
+            return roleEntries(k, null).stream().filter(e -> e.id().equals(id)).findFirst()
+                    .orElseThrow(() -> ApiException.notFound(noSuch));
+        }
+        if (id == null || !OBJECT_ID.matcher(id).matches()) {
+            throw ApiException.notFound(noSuch);
+        }
+        if (k.person()) {
+            final JsonNode u = objects.getOrNull(USERS + "/" + id + "?" + SELECT + objects.userSelect());
+            if (u == null || !k.userType().equals(text(u, ext(ACME_USER_TYPE)))) {
+                throw ApiException.notFound(noSuch);
+            }
+            return withGrants(person(k, u));
+        }
+        final JsonNode g = objects.getOrNull(GROUPS + "/" + id + "?" + SELECT + objects.groupSelect());
+        if (g == null || !k.id().equals(text(g, ext(EXT_ACCOUNT_LEVEL)))) {
+            throw ApiException.notFound(noSuch);
+        }
+        final Loaded parent = k.parentKind() == null ? null : parentOf(g, kind(k.parentKind()));
+        if (k.parentKind() != null && parent == null) {
+            throw ApiException.notFound(noSuch);
+        }
+        return withCompanyLabel(group(k, g, parent));
+    }
+
+    /**
+     * Reads an entry until it shows what was just written. Graph is eventually consistent: for a few seconds after a
+     * write, a read can reach a replica without it (an object not found, a property not yet changed). Gives up after
+     * about 7 seconds and returns what it read last (or the not found).
+     */
+    private Loaded settled(final KindDef k, final String id, final Predicate<Loaded> done) {
+        ApiException missing = null;
+        Loaded last = null;
+        for (int attempt = 1; attempt <= SETTLE_ATTEMPTS; attempt++) {
+            try {
+                last = load(k, id);
+                if (done.test(last)) {
+                    return last;
+                }
+            } catch (final ApiException e) {
+                if (e.status() != 404) {
+                    throw e;
+                }
+                missing = e;
+            } catch (final GraphException e) {
+                if (e.status() != 404) {
+                    throw e;
+                }
+                missing = ApiException.notFound(NO_SUCH + k.label().toLowerCase(Locale.ROOT));
+            }
+            EntraObjects.pause(attempt);
+        }
+        if (last == null) {
+            throw missing;
+        }
+        return last;
+    }
+
+    /** Whether an entry shows the given values (as sets; an empty list means the attribute is gone). */
+    private static boolean reflects(final Loaded e, final Map<String, List<String>> values) {
+        for (final Map.Entry<String, List<String>> v : values.entrySet()) {
+            if (!Set.copyOf(e.attrs().getOrDefault(v.getKey(), List.of())).equals(Set.copyOf(v.getValue()))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean enabled(final Loaded e) {
+        return e.node().path(GRAPH_ACCOUNT_ENABLED).asBoolean(true);
+    }
+
+    private Loaded parent(final KindDef k, final String parentId) {
+        if (k.parentKind() == null) {
+            return null;
+        }
+        final KindDef pk = kind(k.parentKind());
+        if (parentId == null || parentId.isBlank()) {
+            throw ApiException.badRequest(k.plural() + " need a parent " + pk.label().toLowerCase(Locale.ROOT));
+        }
+        try {
+            return settled(pk, parentId, x -> true);
+        } catch (final ApiException _) {
+            throw ApiException.notFound(NO_SUCH + pk.label().toLowerCase(Locale.ROOT));
+        }
+    }
+
+    /** The group of the parent kind this group is a member of, with its own parents, for the label. */
+    private Loaded parentOf(final JsonNode g, final KindDef parentKind) {
+        for (final JsonNode p : objects.related(GROUPS + "/" + text(g, GRAPH_ID) + MEMBER_OF_GROUPS + "?" + SELECT
+                + objects.groupSelect())) {
+            if (parentKind.id().equals(text(p, ext(EXT_ACCOUNT_LEVEL)))) {
+                final Loaded grand = parentKind.parentKind() == null ? null
+                        : parentOf(p, kind(parentKind.parentKind()));
+                return group(parentKind, p, grand);
+            }
+        }
+        return null;
+    }
+
+    // ---- users ----------------------------------------------------------------------
+
+    private Loaded person(final KindDef k, final JsonNode u) {
+        final Map<String, List<String>> attrs = objects.userAttributes(u);
+        final String id = text(u, GRAPH_ID);
+        final String uid = first(attrs, UID);
+        return new Loaded(k, id, u, attrs, new LinkedHashMap<>(), null, null, uid == null ? id : uid,
+                text(u, UPN), new LinkedHashMap<>());
+    }
+
+    /** Adds account grants (group memberships) and feature grants (app role assignments) to a person. */
+    private Loaded withGrants(final Loaded p) {
+        final boolean accounts = p.kind().field(ACME_ACCOUNT_DN).isPresent();
+        final boolean features = p.kind().field(ACME_FEATURE_DN).isPresent();
+        if (accounts) {
+            final List<String> held = new ArrayList<>();
+            for (final JsonNode g : objects.related(USERS + "/" + p.id() + MEMBER_OF_GROUPS + "?" + SELECT
+                    + objects.groupSelect())) {
+                final String level = text(g, ext(EXT_ACCOUNT_LEVEL));
+                if (ACCOUNT_KINDS.contains(level)) {
+                    final KindDef gk = kind(level);
+                    final Loaded account = group(gk, g, gk.parentKind() == null ? null
+                            : parentOf(g, kind(gk.parentKind())));
+                    held.add(account.id());
+                    p.labels().put(account.id(), account.label());
+                }
+            }
+            put(p.attrs(), ACME_ACCOUNT_DN, held);
+        }
+        if (features) {
+            p.assignments().putAll(objects.assignments(p.id()));
+            final List<String> grants = featureGrants(p.assignments().keySet());
+            grants.forEach(g -> p.labels().put(g, roleLabel(g)));
+            put(p.attrs(), ACME_FEATURE_DN, grants);
+        }
+        return p;
+    }
+
+    // ---- groups ---------------------------------------------------------------------
+
+    private Loaded group(final KindDef k, final JsonNode g, final Loaded parent) {
+        final Map<String, List<String>> attrs = objects.groupAttributes(g);
+        final String cn = first(attrs, CN);
+        final String label = parent == null ? cn : parent.label() + PATH_SEPARATOR + cn;
+        return new Loaded(k, text(g, GRAPH_ID), g, attrs, new LinkedHashMap<>(),
+                parent == null ? null : parent.id(), parent == null ? null : parent.label(), label, label,
+                new LinkedHashMap<>());
+    }
+
+    private Loaded withCompanyLabel(final Loaded e) {
+        final String company = first(e.attrs(), ACME_UNDERWRITING_COMPANY_DN);
+        if (company != null) {
+            final JsonNode c = OBJECT_ID.matcher(company).matches()
+                    ? objects.getOrNull(GROUPS + "/" + company + "?" + SELECT + objects.groupSelect()) : null;
+            e.labels().put(company, c == null ? company : text(c, ext(CN)));
+        }
+        return e;
+    }
+
+    private Map<String, Object> newGroup(final KindDef k, final String cn, final Map<String, List<String>> values) {
+        final Map<String, Object> g = objects.newGroup(k.id(), cn, SOURCE_MANUAL, first(values, DISPLAY_NAME));
+        final String description = first(values, DESCRIPTION);
+        if (description != null) {
+            g.put(GRAPH_DESCRIPTION, description);
+        }
+        final String company = first(values, ACME_UNDERWRITING_COMPANY_DN);
+        if (company != null) {
+            g.put(ext(ACME_UNDERWRITING_COMPANY_DN), company);
+        }
+        return g;
+    }
+
+    /** Whether the number is in use, as in LDAP: among the parent's groups, or among top-level groups of the kind. */
+    private boolean taken(final KindDef k, final String cn, final Loaded parent) {
+        if (parent == null) {
+            return !objects.findGroups(ext(EXT_ACCOUNT_LEVEL) + EQ + GraphClient.literal(k.id()) + AND + ext(CN) + EQ
+                    + GraphClient.literal(cn), 1).isEmpty();
+        }
+        return objects.related(GROUPS + "/" + parent.id() + MEMBER_GROUPS + "?" + SELECT + objects.groupSelect())
+                .stream().anyMatch(g -> k.id().equals(text(g, ext(EXT_ACCOUNT_LEVEL)))
+                        && cn.equalsIgnoreCase(text(g, ext(CN))));
+    }
+
+    // ---- changes --------------------------------------------------------------------
+
+    private void apply(final Loaded e, final Map<String, List<String>> changes) {
+        if (e.kind().person()) {
+            applyToPerson(e, changes);
+        } else {
+            applyToGroup(e, changes);
+        }
+    }
+
+    private void applyToPerson(final Loaded e, final Map<String, List<String>> changes) {
+        final Map<String, Object> patch = new LinkedHashMap<>();
+        objects.userFields(patch, changes, true);
+        if (objects.emailSignIn() && changes.containsKey(MAIL)) {
+            patch.put(IDENTITIES, objects.identitiesWith(e.id(), first(changes, MAIL)));
+        }
+        // First, so that an address someone else has refuses the whole change.
+        if (!patch.isEmpty()) {
+            EntraObjects.writeUser(() -> graph.patch(USERS + "/" + e.id(), patch), first(changes, MAIL));
+        }
+        if (changes.containsKey(ACME_ACCOUNT_DN)) {
+            grant(e.id(), e.attrs().getOrDefault(ACME_ACCOUNT_DN, List.of()), changes.get(ACME_ACCOUNT_DN));
+        }
+        if (changes.containsKey(ACME_FEATURE_DN)) {
+            assign(e.id(), e.assignments(), changes.get(ACME_FEATURE_DN));
+        }
+    }
+
+    private void applyToGroup(final Loaded e, final Map<String, List<String>> changes) {
+        final Map<String, Object> patch = new LinkedHashMap<>();
+        changes.forEach((attr, vals) -> {
+            final String v = vals.isEmpty() ? null : vals.getFirst();
+            if (DISPLAY_NAME.equals(attr)) {
+                patch.put(GRAPH_DISPLAY_NAME, v == null ? first(e.attrs(), CN) : v);
+            } else if (DESCRIPTION.equals(attr)) {
+                patch.put(GRAPH_DESCRIPTION, v);
+            } else if (GROUP_EXTENSIONS.contains(attr)) {
+                patch.put(ext(attr), v);
+            }
+        });
+        if (!patch.isEmpty()) {
+            graph.patch(GROUPS + "/" + e.id(), patch);
+        }
+    }
+
+    /** Makes the person a member of exactly the wanted account groups (among the ones they had). */
+    private void grant(final String userId, final List<String> had, final List<String> wanted) {
+        for (final String g : wanted) {
+            if (!had.contains(g)) {
+                requireGroup(g, ACCOUNT_KINDS);
+                objects.addMember(g, userId);
+            }
+        }
+        for (final String g : had) {
+            if (!wanted.contains(g)) {
+                objects.removeMember(g, userId);
+            }
+        }
+    }
+
+    /** Assigns exactly the app roles the wanted features and permissions stand for. */
+    private void assign(final String userId, final Map<String, String> had, final List<String> wanted) {
+        final Set<String> want = new LinkedHashSet<>();
+        for (final String grant : wanted) {
+            final List<EntraTenant.Role> rs = rolesFor(grant);
+            if (rs.isEmpty()) {
+                throw ApiException.badRequest("No such feature or permission: " + grant);
+            }
+            rs.forEach(r -> want.add(r.id()));
+        }
+        objects.assignRoles(userId, had, want);
+    }
+
+    private void requireGroup(final String id, final Set<String> levels) {
+        JsonNode g = null;
+        for (int attempt = 1; g == null && OBJECT_ID.matcher(id).matches() && attempt <= SETTLE_ATTEMPTS; attempt++) {
+            g = objects.getOrNull(GROUPS + "/" + id + "?" + SELECT + objects.groupSelect());
+            if (g == null) {
+                EntraObjects.pause(attempt);
+            }
+        }
+        if (g == null || !levels.contains(text(g, ext(EXT_ACCOUNT_LEVEL)))) {
+            throw ApiException.badRequest("No such account: " + id);
+        }
+    }
+
+    // ---- features (app roles) -------------------------------------------------------
+
+    /** Features as entries (id feature:name), and the permissions of one feature (id: the app role's ID). */
+    private List<Loaded> roleEntries(final KindDef k, final String featureId) {
+        final List<Loaded> out = new ArrayList<>();
+        if (KIND_FEATURE.equals(k.id())) {
+            final Map<String, EntraTenant.Role> byFeature = new LinkedHashMap<>();
+            tenant.roles().forEach(r -> byFeature.putIfAbsent(r.feature(), r));
+            byFeature.forEach((name, r) -> out.add(roleEntry(k, FEATURE_ID_PREFIX + name, name,
+                    r.permission() == null ? r.displayName() : name, r.permission() == null ? r.description() : null,
+                    null)));
+        } else {
+            for (final EntraTenant.Role r : tenant.roles()) {
+                final String parent = FEATURE_ID_PREFIX + r.feature();
+                if (r.permission() != null && (featureId == null || featureId.equals(parent))) {
+                    out.add(roleEntry(k, r.id(), r.permission(), r.displayName(), r.description(), parent));
+                }
+            }
+        }
+        return out;
+    }
+
+    private Loaded roleEntry(final KindDef k, final String id, final String cn, final String displayName,
+                             final String description, final String parentId) {
+        final Map<String, List<String>> attrs = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        put(attrs, CN, cn);
+        put(attrs, DISPLAY_NAME, displayName);
+        put(attrs, DESCRIPTION, description);
+        final String parentLabel = parentId == null ? null : parentId.substring(FEATURE_ID_PREFIX.length());
+        final String label = parentLabel == null ? cn : parentLabel + PATH_SEPARATOR + cn;
+        return new Loaded(k, id, null, attrs, new LinkedHashMap<>(), parentId, parentLabel, label, label,
+                new LinkedHashMap<>());
+    }
+
+    /** The app roles a grant stands for: every role of a feature (feature:name), or one permission's role. */
+    private List<EntraTenant.Role> rolesFor(final String grant) {
+        if (grant.startsWith(FEATURE_ID_PREFIX)) {
+            final String name = grant.substring(FEATURE_ID_PREFIX.length());
+            return tenant.roles().stream().filter(r -> r.feature().equals(name)).toList();
+        }
+        return tenant.roles().stream().filter(r -> r.id().equals(grant)).toList();
+    }
+
+    /** Assigned roles as grants: a feature when every one of its roles is assigned, otherwise each permission. */
+    private List<String> featureGrants(final Set<String> roleIds) {
+        final List<String> out = new ArrayList<>();
+        final Map<String, List<EntraTenant.Role>> byFeature = new LinkedHashMap<>();
+        tenant.roles().forEach(r -> byFeature.computeIfAbsent(r.feature(), f -> new ArrayList<>()).add(r));
+        byFeature.forEach((feature, rs) -> {
+            final List<EntraTenant.Role> held = rs.stream().filter(r -> roleIds.contains(r.id())).toList();
+            if (!held.isEmpty() && held.size() == rs.size()) {
+                out.add(FEATURE_ID_PREFIX + feature);
+            } else {
+                held.forEach(r -> out.add(r.id()));
+            }
+        });
+        return out;
+    }
+
+    private String roleLabel(final String grant) {
+        if (grant.startsWith(FEATURE_ID_PREFIX)) {
+            return grant.substring(FEATURE_ID_PREFIX.length());
+        }
+        return tenant.roles().stream().filter(r -> r.id().equals(grant)).findFirst()
+                .map(r -> r.feature() + PATH_SEPARATOR + r.permission()).orElse(grant);
+    }
+
+    // ---- JSON for the app -----------------------------------------------------------
+
+    private Map<String, Object> summary(final Loaded e) {
+        final Map<String, Object> m = new LinkedHashMap<>();
+        m.put(JSON_ID, e.id());
+        m.put(JSON_DN, e.dn());
+        m.put(JSON_RDN, first(e.attrs(), e.kind().rdnAttribute()));
+        m.put(JSON_CN, first(e.attrs(), CN));
+        m.put(JSON_DISPLAY_NAME, first(e.attrs(), DISPLAY_NAME));
+        m.put(JSON_MAIL, first(e.attrs(), MAIL));
+        m.put(JSON_DESCRIPTION, first(e.attrs(), DESCRIPTION));
+        m.put(JSON_MANAGED_BY, EntryRules.owner(first(e.attrs(), ACME_SOURCE)));
+        m.put(JSON_LOCKED, e.node() != null && e.kind().person() && !e.node().path(GRAPH_ACCOUNT_ENABLED)
+                .asBoolean(true));
+        m.put(JSON_DEACTIVATED, first(e.attrs(), ACME_DEACTIVATED) != null);
+        m.put(JSON_UNDERWRITING_COMPANY, first(e.attrs(), ACME_UNDERWRITING_COMPANY_DN) == null ? null
+                : withCompanyLabel(e).labels().get(first(e.attrs(), ACME_UNDERWRITING_COMPANY_DN)));
+        return m;
+    }
+
+    private Map<String, Object> view(final Loaded e) {
+        final KindDef k = e.kind();
+        final boolean role = KIND_FEATURE.equals(k.id()) || KIND_PERMISSION.equals(k.id());
+        final String owner = EntryRules.owner(first(e.attrs(), ACME_SOURCE));
+        final Map<String, Object> m = new LinkedHashMap<>();
+        m.put(JSON_ID, e.id());
+        m.put(JSON_DN, e.dn());
+        m.put(JSON_KIND, k.id());
+        m.put(JSON_RDN, first(e.attrs(), k.rdnAttribute()));
+        m.put(JSON_LABEL, e.label());
+        if (k.parentKind() != null) {
+            m.put(JSON_PARENT_ID, e.parentId());
+            m.put(JSON_PARENT_LABEL, e.parentLabel());
+        }
+        m.put(JSON_MANAGED_BY, owner);
+        m.put(JSON_EDITABLE, role ? List.of() : List.copyOf(editable(k, owner)));
+        m.put(JSON_DELETABLE, !role && owner == null);
+        m.put(JSON_ATTRIBUTES, e.attrs());
+        m.put(JSON_LABELS, e.labels());
+        if (k.person()) {
+            final boolean locked = !e.node().path(GRAPH_ACCOUNT_ENABLED).asBoolean(true);
+            final Map<String, Object> status = new LinkedHashMap<>();
+            status.put(JSON_LOCKED, locked);
+            status.put(JSON_LOCKED_UNTIL_UNLOCKED, locked);
+            // Entra does not say whether a password change is pending.
+            status.put(JSON_PASSWORD_RESET, false);
+            status.put(JSON_DEACTIVATED, first(e.attrs(), ACME_DEACTIVATED));
+            status.put(JSON_PASSWORD_CHANGED, text(e.node(), PASSWORD_CHANGED));
+            m.put(JSON_STATUS, status);
+        }
+        final Map<String, Object> meta = new LinkedHashMap<>();
+        meta.put(JSON_CREATED, e.node() == null ? null : text(e.node(), CREATED_DATE_TIME));
+        meta.put(JSON_MODIFIED, null);
+        meta.put(JSON_MODIFIED_BY, null);
+        m.put(JSON_META, meta);
+        return m;
+    }
+
+    private String label(final Loaded e) {
+        if (e.kind().person() || e.parentId() != null || e.kind().parentKind() == null || e.node() == null) {
+            return e.label();
+        }
+        final Loaded parent = parentOf(e.node(), kind(e.kind().parentKind()));
+        return parent == null ? e.label() : parent.label() + PATH_SEPARATOR + first(e.attrs(), CN);
+    }
+
+    // ---- helpers --------------------------------------------------------------------
+
+    private String ext(final String name) {
+        return tenant.ext(name);
+    }
+
+    /** An object ID (an account or a permission) or a feature, feature:name. */
+    private static boolean isReference(final String v) {
+        return OBJECT_ID.matcher(v).matches() || v.startsWith(FEATURE_ID_PREFIX) && v.length() > FEATURE_ID_PREFIX
+                .length();
+    }
+
+    private static List<String> searchable(final Loaded e) {
+        final List<String> out = new ArrayList<>();
+        for (final String a : e.kind().person() ? List.of(UID, CN, MAIL) : List.of(CN, DISPLAY_NAME)) {
+            out.addAll(e.attrs().getOrDefault(a, List.of()));
+        }
+        return out;
+    }
+
+    private static void put(final Map<String, List<String>> attrs, final String attr, final String value) {
+        if (value != null && !value.isBlank()) {
+            attrs.put(attr, List.of(value));
+        }
+    }
+
+    private static void put(final Map<String, List<String>> attrs, final String attr, final List<String> values) {
+        if (!values.isEmpty()) {
+            attrs.put(attr, List.copyOf(values));
+        }
+    }
+
+    private static String first(final Map<String, List<String>> attrs, final String attr) {
+        return Optional.ofNullable(attrs.get(attr)).filter(v -> !v.isEmpty()).map(List::getFirst).orElse(null);
+    }
+}

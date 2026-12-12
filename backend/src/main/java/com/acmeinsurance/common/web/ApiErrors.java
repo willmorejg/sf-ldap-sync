@@ -12,6 +12,7 @@ import java.util.Map;
 import org.apache.camel.Exchange;
 import org.jboss.logging.Logger;
 
+import com.acmeinsurance.common.graph.GraphException;
 import com.unboundid.ldap.sdk.LDAPException;
 import com.unboundid.ldap.sdk.ResultCode;
 
@@ -30,6 +31,8 @@ public class ApiErrors {
     /** Error code of an LDAP failure: ldap_ and the result code's name, e.g. ldap_entry_already_exists. */
     private static final String LDAP_ERROR_PREFIX = "ldap_";
     private static final String INTERNAL_ERROR = "internal_error";
+    /** Error code of a Microsoft Graph failure: graph_ and Graph's code, e.g. graph_Request_ResourceNotFound. */
+    private static final String GRAPH_ERROR_PREFIX = "graph_";
 
     public Map<String, Object> handle(final Exchange ex) {
         final Throwable t = ex.getProperty(Exchange.EXCEPTION_CAUGHT, Throwable.class);
@@ -48,6 +51,13 @@ public class ApiErrors {
             message = l.getDiagnosticMessage() == null ? l.getResultCode().getName() : l.getDiagnosticMessage();
             if (status >= 500) {
                 LOG.warnf("LDAP error: %s", l.getExceptionMessage());
+            }
+        } else if (cause(t, GraphException.class) instanceof final GraphException g) {
+            status = status(g);
+            error = GRAPH_ERROR_PREFIX + (g.code() == null ? status : g.code());
+            message = g.getMessage();
+            if (status >= 500) {
+                LOG.warnf("Microsoft Graph error %d: %s", g.status(), g.getMessage());
             }
         } else if (t instanceof IllegalArgumentException) {
             status = 400;
@@ -68,6 +78,14 @@ public class ApiErrors {
         body.put(JSON_ERROR, error);
         body.put(JSON_MESSAGE, message);
         return body;
+    }
+
+    /** Graph's 400, 403, 404 and 409 pass through; anything else (and no answer) is a bad gateway. */
+    static int status(final GraphException g) {
+        return switch (g.status()) {
+            case 400, 403, 404, 409 -> g.status();
+            default -> 502;
+        };
     }
 
     static int status(final ResultCode rc) {

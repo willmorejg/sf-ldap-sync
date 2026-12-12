@@ -30,7 +30,7 @@ import com.acmeinsurance.common.testsupport.TestDirectory;
 import com.acmeinsurance.common.testsupport.TestLdapConfig;
 import com.unboundid.ldap.sdk.SearchResultEntry;
 
-class EntryServiceTest {
+class LdapEntryStoreTest {
 
     private static final String BASE = TestDirectory.BASE;
     private static final String AGENCY = "cn=AG0042,ou=agencies,ou=accounts," + BASE;
@@ -45,7 +45,7 @@ class EntryServiceTest {
     private LdapConnections connections;
     private Ldap ldap;
     private AuditLog audit;
-    private EntryService entries;
+    private LdapEntryStore entries;
     private Session session;
 
     @BeforeEach
@@ -68,7 +68,7 @@ class EntryServiceTest {
         connections = new LdapConnections(new TestLdapConfig(dir.url()));
         ldap = new Ldap(connections, new TestLdapConfig(dir.url()));
         audit = new AuditLog(new Database(cfg));
-        entries = new EntryService(ldap, new Kinds(cfg), audit, cfg);
+        entries = new LdapEntryStore(ldap, new Kinds(cfg), audit, cfg);
     }
 
     @AfterEach
@@ -243,6 +243,6 @@ class EntryServiceTest {
         assertEquals(3, found.size());
         assertEquals("AG0042", found.getFirst().get("label"));
         assertEquals("AG0042 / AGR-0042-01", found.get(1).get("label"));
-        assertEquals(11, entries.kinds().size());
+        assertEquals(11, new Kinds(new TestConfig(tmp.resolve("k.db").toString(), false)).all().size());
     }
 }

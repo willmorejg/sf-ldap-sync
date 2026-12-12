@@ -1,6 +1,7 @@
 # InsureDirectory HTTP API. The routes only check the session (guard bean) and call
 # the CDI beans that hold the logic: entries (EntryService), queries (QueryService),
-# audit (AuditLog) and authFlow (AuthFlow). Errors go through apiErrors.
+# audit (AuditLog), syncRuns (SyncRuns), migration (MigrationService) and
+# authFlow (AuthFlow). Errors go through apiErrors.
 #
 # Every verb forwards to its own direct: route (camel.rest.inline-routes=false), so
 # the routes stay readable and the OpenAPI document (/openapi) lists every operation.
@@ -37,7 +38,7 @@
     post:
       - id: logout
         path: /logout
-        description: Ends the session
+        description: Ends the session; signOutUrl (Entra only) is where the browser goes to end the sign-in there too
         produces: application/json
         to: direct:auth-logout
 
@@ -183,7 +184,7 @@
     get:
       - id: querySchema
         path: /query/schema
-        description: "Attribute types and object classes, for the query builder"
+        description: "For the query builder: attribute types and object classes, or with Entra the features and property names"
         produces: application/json
         to: direct:querySchema
       - id: savedQueries
@@ -194,13 +195,13 @@
     post:
       - id: runQuery
         path: /query/run
-        description: "Run a search: {baseDn, scope, filter, attributes}"
+        description: "Run a search: {baseDn, scope, filter, attributes}, or with Entra a read-only Microsoft Graph request: {path, where, each, sizeLimit}"
         produces: application/json
         consumes: application/json
         to: direct:runQuery
       - id: saveQuery
         path: /query/saved
-        description: "Save a query: {name, description, baseDn, scope, filter, attributes}"
+        description: "Save a query: {name, description, baseDn, scope, filter, attributes}, or with Entra {name, query}"
         produces: application/json
         consumes: application/json
         to: direct:saveQuery
@@ -214,6 +215,32 @@
             type: path
             required: true
         to: direct:deleteSavedQuery
+
+- rest:
+    id: sync-run-api
+    path: /api/sync/salesforce
+    tag: Salesforce sync
+    get:
+      - id: syncStatus
+        description: "For the sync page: {enabled, dryRun, running, last}; last is the report of the last run, or null"
+        produces: application/json
+        to: direct:syncStatus
+    post:
+      - id: startSync
+        description: "Start a Salesforce sync and answer at once, as GET does. 409 when the sync is turned off"
+        produces: application/json
+        to: direct:startSync
+
+- rest:
+    id: migration-api
+    path: /api/migration
+    tag: Move to Entra
+    get:
+      - id: migrationReport
+        path: /report
+        description: "Read-only: the people in OpenLDAP, and what would stop each signing in through Microsoft Entra ID"
+        produces: application/json
+        to: direct:migrationReport
 
 - rest:
     id: audit-api
@@ -236,7 +263,7 @@
           - name: action
             type: query
             required: false
-            description: "create, update, delete, lock, unlock or password-reset"
+            description: "create, update, delete, lock, unlock, password-reset or run-sync"
           - name: from
             type: query
             required: false
@@ -580,6 +607,57 @@
       steps:
         - to: bean:guard?method=view
         - to: bean:audit?method=recent
+        - removeHeaders:
+            pattern: "*"
+        - setHeader:
+            name: Content-Type
+            constant: application/json
+        - marshal:
+            json:
+              library: Jackson
+
+- route:
+    id: syncStatus
+    routeConfigurationId: api-errors
+    from:
+      uri: direct:syncStatus
+      steps:
+        - to: bean:guard?method=sync
+        - to: bean:syncRuns?method=status
+        - removeHeaders:
+            pattern: "*"
+        - setHeader:
+            name: Content-Type
+            constant: application/json
+        - marshal:
+            json:
+              library: Jackson
+
+- route:
+    id: startSync
+    routeConfigurationId: api-errors
+    from:
+      uri: direct:startSync
+      steps:
+        - to: bean:guard?method=sync
+        - to: bean:syncRuns?method=start
+        - removeHeaders:
+            pattern: "*"
+        - setHeader:
+            name: Content-Type
+            constant: application/json
+        - marshal:
+            json:
+              library: Jackson
+
+- route:
+    id: migrationReport
+    routeConfigurationId: api-errors
+    from:
+      uri: direct:migrationReport
+      steps:
+        - to: bean:guard?method=edit
+        - to: bean:migration?method=report
         - removeHeaders:
             pattern: "*"
         - setHeader:

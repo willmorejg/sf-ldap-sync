@@ -15,6 +15,18 @@ public interface DirectoryConfig {
      */
     String publicUrl();
 
+    /**
+     * Where people, accounts and features live (DIRECTORY): ldap, the OpenLDAP container, or entra, Microsoft Entra
+     * ID through Microsoft Graph (entra.*; docs/entra.md).
+     */
+    @WithDefault("ldap")
+    Backend backend();
+
+    /** The directories InsureDirectory can work with. */
+    enum Backend {
+        LDAP, ENTRA
+    }
+
     Auth auth();
 
     Db db();

@@ -23,6 +23,7 @@ import org.junit.jupiter.api.Test;
 import com.acmeinsurance.common.ldap.DnUtil;
 import com.acmeinsurance.sync.SyncConfig;
 import com.acmeinsurance.sync.ldap.LdapDirectory;
+import com.acmeinsurance.sync.ldap.LdapSyncTarget;
 import com.acmeinsurance.common.testsupport.TestDirectory;
 import com.unboundid.ldap.sdk.SearchResultEntry;
 
@@ -47,7 +48,7 @@ final class CsvIntakeServiceTest {
                 .withSources(new PropertiesConfigSource(
                         Map.of("sync.accounts.soql", "x", "sync.agents.soql", "x"), "test", 500))
                 .build().getConfigMapping(SyncConfig.class);
-        csv = new CsvIntakeService(cfg, () -> dir);
+        csv = new CsvIntakeService(new LdapSyncTarget(cfg, () -> dir));
     }
 
     @AfterEach

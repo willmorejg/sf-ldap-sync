@@ -42,7 +42,7 @@ class QueryServiceTest {
         final TestConfig cfg = new TestConfig(tmp.resolve("q.db").toString(), false);
         connections = new LdapConnections(new TestLdapConfig(dir.url()));
         ldap = new Ldap(connections, new TestLdapConfig(dir.url()));
-        queries = new QueryService(ldap, new SavedQueries(new Database(cfg)), cfg);
+        queries = new QueryService(ldap, new SavedQueries(new Database(cfg)), cfg, null);
     }
 
     @AfterEach

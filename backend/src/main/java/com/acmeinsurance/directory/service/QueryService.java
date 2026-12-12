@@ -50,12 +50,14 @@ import com.unboundid.ldap.sdk.schema.ObjectClassDefinition;
 import com.unboundid.ldap.sdk.schema.Schema;
 
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Named;
 
 /**
  * The developer query page: runs read-only searches as svc-directory (so the
  * directory's ACLs decide what is visible; passwords never are), lists the schema
- * for the query builder, and keeps saved queries in SQLite.
+ * for the query builder, and keeps saved queries in SQLite. With DIRECTORY=entra,
+ * {@link EntraQueryService} answers instead.
  */
 @ApplicationScoped
 @Named("queries")
@@ -76,15 +78,22 @@ public class QueryService {
     private final Ldap ldap;
     private final SavedQueries saved;
     private final int maxResults;
+    /** Set when DIRECTORY=entra: searches go to Microsoft Graph instead of LDAP. */
+    private final EntraQueryService entra;
 
-    public QueryService(final Ldap ldap, final SavedQueries saved, final DirectoryConfig cfg) {
+    public QueryService(final Ldap ldap, final SavedQueries saved, final DirectoryConfig cfg,
+                        final Instance<EntraQueryService> entra) {
         this.ldap = ldap;
         this.saved = saved;
         this.maxResults = cfg.query().maxResults();
+        this.entra = cfg.backend() == DirectoryConfig.Backend.ENTRA ? entra.get() : null;
     }
 
     /** Body: baseDn, scope (base, one, sub), filter, attributes (list), sizeLimit. */
     public Map<String, Object> run(@Body final Map<String, Object> body) throws LDAPException {
+        if (entra != null) {
+            return entra.run(body);
+        }
         final Request q = request(body);
         final int limit = Math.clamp(intValue(body.get(JSON_SIZE_LIMIT), DEFAULT_SIZE_LIMIT), 1, maxResults);
         final long started = System.nanoTime();
@@ -115,6 +124,9 @@ public class QueryService {
 
     /** Attribute types and object classes from the directory's schema, for the builder's pickers. */
     public Map<String, Object> schema() throws LDAPException {
+        if (entra != null) {
+            return entra.schema();
+        }
         final Schema schema = ldap.schema();
         final List<Map<String, Object>> attrs = new ArrayList<>();
         final TreeSet<String> classes = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
@@ -142,12 +154,17 @@ public class QueryService {
         return out;
     }
 
+    /** The saved queries of the directory in use: an LDAP search means nothing to Graph, and the other way round. */
     public List<SavedQueries.SavedQuery> savedQueries() throws SQLException {
-        return saved.all();
+        return saved.all().stream().filter(q -> EntraQueryService.SAVED_BASE.equals(q.baseDn()) == (entra != null))
+                .toList();
     }
 
     public SavedQueries.SavedQuery save(@ExchangeProperty(PROPERTY_SESSION) final Session session,
                                         @Body final Map<String, Object> body) throws SQLException {
+        if (entra != null) {
+            return entra.save(session, body);
+        }
         final Request q = request(body);
         final String name = text(body.get(JSON_NAME));
         if (name == null) {

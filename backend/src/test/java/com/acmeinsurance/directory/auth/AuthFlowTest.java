@@ -38,4 +38,17 @@ class AuthFlowTest {
         assertEquals(Set.of("view-entries", "run-queries"), AuthFlow.permissions(c));
         assertEquals(Set.of(), AuthFlow.permissions(new JwtClaims()));
     }
+
+    @Test
+    void runSyncComesFromTheSyncFeatureWhicheverServiceSignedThemIn() {
+        final JwtClaims ours = new JwtClaims();
+        ours.setClaim("features", Map.of("directory", List.of("view-entries"), "sync", List.of("run-sync")));
+        assertEquals(Set.of("view-entries", "run-sync"), AuthFlow.permissions(ours));
+        final JwtClaims entra = new JwtClaims();
+        entra.setClaim("roles", List.of("directory.view-entries", "sync.run-sync", "claims.run-sync"));
+        assertEquals(Set.of("view-entries", "run-sync"), AuthFlow.permissions(entra));
+        final JwtClaims without = new JwtClaims();
+        without.setClaim("roles", List.of("directory.view-entries", "claims.run-sync"));
+        assertEquals(Set.of("view-entries"), AuthFlow.permissions(without));
+    }
 }

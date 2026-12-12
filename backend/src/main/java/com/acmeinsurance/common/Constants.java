@@ -148,6 +148,7 @@ public enum Constants {
     /** The only PKCE code_challenge_method accepted. */
     public static final String PKCE_METHOD_S256 = "S256";
     public static final String TOKEN_TYPE_BEARER = "Bearer";
+    public static final String GRANT_TYPE_CLIENT_CREDENTIALS = "client_credentials";
 
     // ---- OAuth 2.0: parameters (requests, redirects and token responses) ---
 
@@ -161,6 +162,7 @@ public enum Constants {
     public static final String PARAM_CODE_CHALLENGE_METHOD = "code_challenge_method";
     public static final String PARAM_CODE_VERIFIER = "code_verifier";
     public static final String PARAM_GRANT_TYPE = "grant_type";
+    public static final String PARAM_SCOPE = "scope";
     public static final String PARAM_USERNAME = "username";
     public static final String PARAM_PASSWORD = "password";
     public static final String PARAM_REFRESH_TOKEN = "refresh_token";
@@ -198,6 +200,10 @@ public enum Constants {
     public static final String CLAIM_AUTH_TIME = "auth_time";
     public static final String CLAIM_PREFERRED_USERNAME = "preferred_username";
     public static final String CLAIM_NAME = "name";
+    /** Entra ID access tokens: the app roles the user holds (our features, feature.permission). */
+    public static final String CLAIM_ROLES = "roles";
+    /** Entra ID access tokens: the uid directory extension, mapped by the acme-insurance-claims policy. */
+    public static final String CLAIM_UID = "uid";
     public static final String CLAIM_GIVEN_NAME = "given_name";
     public static final String CLAIM_FAMILY_NAME = "family_name";
     public static final String CLAIM_EMAIL = "email";
@@ -241,6 +247,9 @@ public enum Constants {
     public static final String HEADER_FORWARDED = "Forwarded";
 
     public static final String MEDIA_TYPE_JSON = "application/json";
+    public static final String MEDIA_TYPE_FORM = "application/x-www-form-urlencoded";
+    /** RFC 9110: seconds to wait before retrying (Microsoft Graph sends it with 429 and 503). */
+    public static final String HEADER_RETRY_AFTER = "Retry-After";
     public static final String MEDIA_TYPE_JWK_SET = "application/jwk-set+json";
     public static final String PRAGMA_NO_CACHE = "no-cache";
     public static final String CACHE_NO_STORE = "no-store";
@@ -301,6 +310,10 @@ public enum Constants {
     public static final String PARAM_TO = "to";
     /** Fields of the API's request and response bodies. */
     public static final String JSON_ID = "id";
+    /** /api/me: whether people have passwords here (false with Entra: they sign in with an emailed code). */
+    public static final String JSON_PASSWORDS = "passwords";
+    /** /api/me: the directory in use, ldap or entra; the query page differs. */
+    public static final String JSON_DIRECTORY = "directory";
     public static final String JSON_DN = "dn";
     public static final String JSON_KIND = "kind";
     public static final String JSON_KIND_LABEL = "kindLabel";
@@ -345,6 +358,8 @@ public enum Constants {
     public static final String JSON_USERNAME = "username";
     public static final String JSON_PERMISSIONS = "permissions";
     public static final String JSON_SIGNED_OUT = "signedOut";
+    /** Where the browser goes next to sign out of the sign-in service too (Entra). */
+    public static final String JSON_SIGN_OUT_URL = "signOutUrl";
     public static final String JSON_CN = "cn";
     public static final String JSON_MAIL = "mail";
     /** Error codes of the API ("error" in the JSON body); also the reasons on /signed-out. */
@@ -384,6 +399,34 @@ public enum Constants {
     /** Account reference prefixes in the accounts column: sf:&lt;Salesforce ID&gt;, client:&lt;client ID&gt;. */
     public static final String REF_SALESFORCE_PREFIX = "sf:";
     public static final String REF_CLIENT_PREFIX = "client:";
+
+    // ---- Microsoft Entra ID through Microsoft Graph (DIRECTORY=entra; docs/entra.md) ----
+
+    /** JSON fields of Graph's responses and requests that more than one class reads or writes. */
+    public static final String GRAPH_ID = "id";
+    public static final String GRAPH_VALUE = "value";
+    public static final String GRAPH_NEXT_LINK = "@odata.nextLink";
+    /** A reference in a request body: {"@odata.id": "https://graph.microsoft.com/v1.0/directoryObjects/{id}"}. */
+    public static final String GRAPH_ODATA_ID = "@odata.id";
+    public static final String GRAPH_ERROR_CODE = "code";
+    public static final String GRAPH_APP_ROLES = "appRoles";
+    public static final String GRAPH_APP_ROLE_ID = "appRoleId";
+    public static final String GRAPH_PRINCIPAL_ID = "principalId";
+    public static final String GRAPH_RESOURCE_ID = "resourceId";
+    public static final String GRAPH_ACCOUNT_ENABLED = "accountEnabled";
+    /**
+     * Directory extensions are named extension_{api app ID without hyphens}_{name}; most names are the LDAP
+     * attribute they stand for (uid, acmeUserType, ...). This one has no LDAP attribute: a group's kind of account.
+     */
+    public static final String EXT_ACCOUNT_LEVEL = "acmeAccountLevel";
+    /** OpenID Connect discovery, below an External ID authority (https://{sub}.ciamlogin.com/{tenant}). */
+    public static final String OIDC_DISCOVERY = "/v2.0/.well-known/openid-configuration";
+    public static final String OIDC_ISSUER = "issuer";
+    public static final String OIDC_AUTHORIZATION_ENDPOINT = "authorization_endpoint";
+    public static final String OIDC_TOKEN_ENDPOINT = "token_endpoint";
+    public static final String OIDC_JWKS_URI = "jwks_uri";
+    public static final String OIDC_END_SESSION_ENDPOINT = "end_session_endpoint";
+    public static final String GRAPH_EXTENSION_PREFIX = "extension_";
 
     // ---- Crypto ----------------------------------------------------------------
 

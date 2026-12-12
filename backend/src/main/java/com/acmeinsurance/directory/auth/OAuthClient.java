@@ -18,6 +18,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 import org.jboss.logging.Logger;
@@ -35,7 +36,8 @@ import com.unboundid.ldap.sdk.LDAPException;
 import jakarta.enterprise.context.ApplicationScoped;
 
 /**
- * InsureDirectory as a confidential client of the token service in this app. The
+ * InsureDirectory as a confidential client of the token service in this app, or of Microsoft Entra ID when
+ * DIRECTORY=entra ({@link EntraSignIn}). The
  * browser still signs in on the token service's page (/oauth2/authorize); the code
  * and refresh tokens are redeemed in-process through {@link TokenGrants}, with the
  * client's own ID and secret, so the token endpoint's checks all apply.
@@ -59,11 +61,19 @@ public class OAuthClient {
     private final DirectoryConfig cfg;
     private final TokenGrants grants;
     private final TokenService tokens;
+    private final EntraSignIn entra;
 
-    public OAuthClient(final DirectoryConfig cfg, final TokenGrants grants, final TokenService tokens) {
+    public OAuthClient(final DirectoryConfig cfg, final TokenGrants grants, final TokenService tokens,
+                       final EntraSignIn entra) {
         this.cfg = cfg;
         this.grants = grants;
         this.tokens = tokens;
+        this.entra = entra;
+    }
+
+    /** DIRECTORY=entra: staff sign in through Microsoft Entra ID instead of this app's token service. */
+    private boolean viaEntra() {
+        return cfg.backend() == DirectoryConfig.Backend.ENTRA;
     }
 
     public String redirectUri() {
@@ -76,6 +86,9 @@ public class OAuthClient {
      * server's, through its proxy).
      */
     public String authorizeUrl(final String state, final String codeChallenge) {
+        if (viaEntra()) {
+            return entra.authorizeUrl(state, codeChallenge, redirectUri());
+        }
         final Map<String, String> q = new LinkedHashMap<>();
         q.put(PARAM_RESPONSE_TYPE, RESPONSE_TYPE_CODE);
         q.put(PARAM_CLIENT_ID, cfg.auth().clientId());
@@ -87,11 +100,22 @@ public class OAuthClient {
                 .map(e -> enc(e.getKey()) + "=" + enc(e.getValue())).collect(Collectors.joining("&"));
     }
 
+    /** Where to send the browser to sign out of Entra too; empty with the token service, which keeps no session. */
+    public Optional<String> signOutUrl() {
+        return viaEntra() ? Optional.of(entra.signOutUrl(redirectUri())) : Optional.empty();
+    }
+
     public Tokens redeemCode(final String code, final String verifier) {
+        if (viaEntra()) {
+            return entra.redeemCode(code, verifier, redirectUri());
+        }
         return grant(client -> grants.authorizationCode(client, code, redirectUri(), verifier));
     }
 
     public Tokens refresh(final String refreshToken) {
+        if (viaEntra()) {
+            return entra.refresh(refreshToken);
+        }
         return grant(client -> grants.refresh(client, refreshToken));
     }
 

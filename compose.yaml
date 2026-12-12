@@ -68,6 +68,18 @@ services:
       # Logging: LOG_JSON=true for JSON lines; HTTP_LOG_ENABLED=false stops the request and response lines.
       LOG_JSON: ${LOG_JSON:-false}
       HTTP_LOG_ENABLED: ${HTTP_LOG_ENABLED:-true}
+      # Directory: ldap (OpenLDAP, above) or entra (Microsoft Entra ID; entra/setup.sh fills the ENTRA_* values).
+      # InsureDirectory, the Salesforce sync and the CSV intake all follow it.
+      DIRECTORY: ${DIRECTORY:-ldap}
+      ENTRA_TENANT_ID: ${ENTRA_TENANT_ID:-}
+      ENTRA_DOMAIN: ${ENTRA_DOMAIN:-}
+      ENTRA_CLIENT_ID: ${ENTRA_CLIENT_ID:-}
+      ENTRA_CLIENT_SECRET: ${ENTRA_CLIENT_SECRET:-}
+      ENTRA_API_APP_ID: ${ENTRA_API_APP_ID:-}
+      ENTRA_EMAIL_SIGN_IN: ${ENTRA_EMAIL_SIGN_IN:-true}
+      ENTRA_AUTHORITY: ${ENTRA_AUTHORITY:-}
+      ENTRA_DIRECTORY_CLIENT_ID: ${ENTRA_DIRECTORY_CLIENT_ID:-}
+      ENTRA_DIRECTORY_CLIENT_SECRET: ${ENTRA_DIRECTORY_CLIENT_SECRET:-}
     ports:
       - "127.0.0.1:8080:8080"
     volumes:

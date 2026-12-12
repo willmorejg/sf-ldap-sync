@@ -54,6 +54,14 @@ test.describe('sign-in and navigation', () => {
     expect(api.seen('POST', '/auth/logout')[0].headers['x-requested-with']).toBe('InsureDirectory');
   });
 
+  test('signs out of Entra too, when the API says where', async ({ page, api }) => {
+    api.signOutUrl = '/signed-out?from=entra';
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Sign out' }).click();
+    await expect(page).toHaveURL('/signed-out?from=entra');
+    await expect(page.getByText('You have signed out.')).toBeVisible();
+  });
+
   test('explains why sign-in was refused', async ({ page, api }) => {
     await page.goto('/signed-out?reason=forbidden');
     await expect(page.getByText(/does not have access to InsureDirectory/)).toBeVisible();
@@ -90,8 +98,10 @@ test.describe('on a phone @phone', () => {
     await expect(results).toBeInViewport();
   });
 
-  for (const path of ['/', '/people/agent', '/accounts/agencies', '/query', '/audit']) {
-    test(`no sideways scrolling on ${path}`, async ({ page, isMobile }) => {
+  for (const path of ['/', '/people/agent', '/accounts/agencies', '/query', '/audit', '/entra-migration',
+    '/salesforce-sync']) {
+    test(`no sideways scrolling on ${path}`, async ({ page, api, isMobile }) => {
+      api.me.permissions.push('run-sync');
       test.skip(!isMobile, 'phone layout only');
       await page.goto(path);
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();

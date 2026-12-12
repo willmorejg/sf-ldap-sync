@@ -36,6 +36,10 @@ export interface Me {
   username: string;
   name: string;
   permissions: string[];
+  /** false when people sign in with an emailed code (Microsoft Entra ID): no passwords to reset. */
+  passwords?: boolean;
+  /** The directory behind the app; the query page differs. */
+  directory?: 'ldap' | 'entra';
 }
 
 export interface EntrySummary {
@@ -118,6 +122,25 @@ export interface SchemaInfo {
   objectClasses: string[];
 }
 
+/** With Microsoft Entra ID: a read-only Graph request. where keeps matching items; each runs for every result. */
+export interface GraphRunRequest {
+  path: string;
+  where?: { property: string; in: string[] };
+  each?: string;
+  sizeLimit: number;
+}
+
+/** With Microsoft Entra ID: what the query page needs to build requests and code. */
+export interface GraphSchema {
+  apiAppId: string;
+  servicePrincipalId: string;
+  issuer: string;
+  jwksUri: string;
+  features: { id: string; value: string; displayName: string | null }[];
+  users: { name: string; property: string }[];
+  groups: { name: string; property: string }[];
+}
+
 export interface SavedQuery {
   id: number;
   name: string;
@@ -148,6 +171,55 @@ export interface AuditFilter {
   from?: string;
   to?: string;
   limit?: number;
+}
+
+/** The report of one sync run (SyncReport.java). */
+export interface SyncReport {
+  sync: string;
+  started: string;
+  seconds: number;
+  counts: Record<string, number>;
+  errors: string[];
+  warnings: string[];
+  messagesNotShown?: number;
+}
+
+/** The Salesforce sync: last is the latest run since the server started. */
+export interface SyncStatus {
+  enabled: boolean;
+  dryRun: boolean;
+  running: boolean;
+  last: SyncReport | null;
+}
+
+export interface MigrationFinding {
+  code: string;
+  message: string;
+}
+
+export interface MigrationPerson {
+  uid: string;
+  name: string;
+  kind: string;
+  email: string | null;
+  source: string | null;
+  disabled: boolean;
+  inEntra: boolean;
+  accounts: number;
+  features: number;
+  policies: number;
+  problems: MigrationFinding[];
+  notes: MigrationFinding[];
+}
+
+/** What copying OpenLDAP to Entra would meet (MigrationReport.java). */
+export interface MigrationReport {
+  generated: string;
+  entraChecked: boolean;
+  total: number;
+  ready: number;
+  accounts: { kind: string; ldap: number; entra: number | null }[];
+  people: MigrationPerson[];
 }
 
 /** Attribute values to write: an empty list removes the attribute. */
@@ -214,6 +286,18 @@ export class Api {
     return this.http.get<SchemaInfo>('/api/query/schema');
   }
 
+  runGraphQuery(req: GraphRunRequest): Observable<QueryResult> {
+    return this.http.post<QueryResult>('/api/query/run', req);
+  }
+
+  graphSchema(): Observable<GraphSchema> {
+    return this.http.get<GraphSchema>('/api/query/schema');
+  }
+
+  saveGraphQuery(q: { name: string; query: unknown }): Observable<SavedQuery> {
+    return this.http.post<SavedQuery>('/api/query/saved', q);
+  }
+
   savedQueries(): Observable<SavedQuery[]> {
     return this.http.get<SavedQuery[]>('/api/query/saved');
   }
@@ -235,8 +319,22 @@ export class Api {
     return this.http.get<AuditRecord[]>('/api/audit', { params });
   }
 
-  logout(): Observable<unknown> {
-    return this.http.post('/auth/logout', null);
+  syncStatus(): Observable<SyncStatus> {
+    return this.http.get<SyncStatus>('/api/sync/salesforce');
+  }
+
+  /** Starts a run and answers at once. */
+  startSync(): Observable<SyncStatus> {
+    return this.http.post<SyncStatus>('/api/sync/salesforce', null);
+  }
+
+  migrationReport(): Observable<MigrationReport> {
+    return this.http.get<MigrationReport>('/api/migration/report');
+  }
+
+  /** Ends the session here. With Entra, signOutUrl is where the browser goes next to end the sign-in there too. */
+  logout(): Observable<{ signOutUrl?: string } | null> {
+    return this.http.post<{ signOutUrl?: string } | null>('/auth/logout', null);
   }
 }
 

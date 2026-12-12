@@ -90,3 +90,6 @@ out/
 # Windows
 Thumbs.db
 desktop.ini
+
+# Python bytecode (entra/setup_tenant.py)
+__pycache__/
