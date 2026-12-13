@@ -81,7 +81,9 @@ What the setup creates (all named in `entra/tenant.json`):
   app needs before Graph lets it reset passwords. These are broad: anyone holding its client secret can change any
   user or group in the tenant, so the secret lives only in `.env`.
 - **insure-directory** and **insure-sample**: sign-in apps (redirect URIs `http://localhost:8080/auth/callback`,
-  `http://localhost:4200/auth/callback`, `http://localhost:8086/callback`) for step 3.
+  `http://localhost:4200/auth/callback`, `http://localhost:8086/callback`) for step 3. When the apps are on Azure
+  ([azure.md](azure.md)), their addresses there are added, from `AZURE_DIRECTORY_URL` and `AZURE_SAMPLE_URL` in `.env`.
+  Any other redirect URI is removed.
 - In `sf-ldap-sync/.env`: `ENTRA_TENANT_ID`, `ENTRA_DOMAIN`, `ENTRA_API_APP_ID`, `ENTRA_CLIENT_ID`,
   `ENTRA_CLIENT_SECRET`, `ENTRA_DIRECTORY_CLIENT_ID`, `ENTRA_DIRECTORY_CLIENT_SECRET`. In
   `insure-ldap-sample/.env`: `ENTRA_SAMPLE_CLIENT_ID`, `ENTRA_SAMPLE_CLIENT_SECRET`. Client secrets last a year;

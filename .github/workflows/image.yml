@@ -1,0 +1,33 @@
+name: Container image
+on:
+  push:
+    branches:
+      - main
+    paths: ['backend/**', 'frontend/**', 'openldap/ldif/**', '.containerignore', '.github/workflows/image.yml']
+  workflow_dispatch:
+jobs:
+  publish:
+    name: Build and publish to ghcr.io
+    # Started by hand on another branch, it must not replace the image that gets deployed.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/${{ github.repository_owner }}/sf-ldap-sync-backend
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      # The image build runs the tests. The label links the package to this repository.
+      - name: Build
+        run: >-
+          podman build --file backend/Containerfile
+          --label "org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}"
+          --tag "$IMAGE:latest" --tag "$IMAGE:${{ github.sha }}" .
+      - name: Publish
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$TOKEN" | podman login ghcr.io --username "${{ github.actor }}" --password-stdin
+          podman push "$IMAGE:${{ github.sha }}"
+          podman push "$IMAGE:latest"

@@ -8,7 +8,8 @@ is looked up by name first and only what is missing or different is changed. It 
                           "access" scope for the sign-in apps of step 3
   acme-directory-backend  the backend's own identity: Microsoft Graph application permissions with admin consent,
                           the directory roles in tenant.json, and a client secret
-  insure-directory,       sign-in apps with their redirect URIs and a client secret each
+  insure-directory,       sign-in apps with their redirect URIs (with the deployed apps' addresses, when
+                          azure/deploy.sh has put them in .env) and a client secret each
   insure-sample
 
 IDs and secrets go into the .env files named in tenant.json (sf-ldap-sync/.env, insure-ldap-sample/.env). A secret
@@ -284,10 +285,24 @@ def graph_sp(g):
     return g.find("servicePrincipals", f"appId eq {quote(GRAPH_APP_ID)}")[0]
 
 
+def redirect_uris(spec):
+    """The app's redirect URIs: those in tenant.json and, when it is deployed (azure/deploy.sh), the deployed one.
+    An address no longer in .env is taken away, so nobody who gets it later can receive sign-ins."""
+    uris = list(spec["redirectUris"])
+    deployed = spec.get("deployed")
+    url = env_get(spec["env"]["file"], deployed["urlFrom"]) if deployed else None
+    if url:
+        if not url.startswith("https://"):
+            sys.exit(f"stopped: {deployed['urlFrom']} in {spec['env']['file']}/.env must start with https://")
+        uris.append(url.rstrip("/") + deployed["callbackPath"])
+        print(f"redirect {spec['displayName']}: {uris[-1]}")
+    return uris
+
+
 def client_app(g, spec, rotate, dry_run, api=None, sign_in=None):
     """A sign-in app: redirect URIs, permission to ask for acme-insurance-api's access scope and the OpenID scopes,
     consented for everyone (so nobody is asked), and a secret."""
-    extra = {"web": {"redirectUris": spec["redirectUris"]}}
+    extra = {"web": {"redirectUris": redirect_uris(spec)}}
     gsp = None
     if api and sign_in:
         gsp = graph_sp(g)
