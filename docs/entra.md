@@ -66,7 +66,9 @@ Entra object IDs instead of base64url DNs, and features are `feature:<name>`.
    entra/setup.sh acmeinsurance.onmicrosoft.com --dry-run
    entra/setup.sh acmeinsurance.onmicrosoft.com
    ```
-   It prints a device code: open the address it shows, enter the code and sign in as the tenant's administrator.
+   It prints an address: open it in a browser on the same machine and sign in as the tenant's administrator.
+   (Device codes do not work: Entra's [security
+   defaults](https://learn.microsoft.com/entra/fundamentals/security-defaults) block them, with error AADSTS530035.)
    The sign-in is kept in the `entra-az-cli` podman volume for re-runs.
 3. **Switch the backend** when you want it on Entra: `DIRECTORY=entra` in `.env`, then rebuild and recreate the
    backend container. `DIRECTORY=ldap` switches back. In insure-ldap-sample, set `SAMPLE_AUTH=entra`.

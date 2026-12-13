@@ -5,8 +5,9 @@
 lowest cost. It works only with Entra as the directory ([entra.md](entra.md)): OpenLDAP and phpLDAPadmin are not
 deployed, and the token service has no directory to check anyone against.
 
-Prepared and tested locally on 2026-12-13; **not yet run against Azure**. The template compiles, the script was run
-against a stand-in for the Azure CLI, and both images were run with the template's settings, half a CPU and 1 GB.
+First deployed on 2026-12-13: both apps answer over HTTPS and lead to Entra's sign-in page, which accepts their
+addresses. A whole sign-in with an emailed code has not been recorded there yet, and `--delete` was only tried against a
+stand-in for the Azure CLI.
 
 ## What it costs
 
@@ -67,13 +68,15 @@ azure/deploy.sh --dry-run
 azure/deploy.sh
 ```
 
-It prints a device code the first time: sign in with the account that owns the Azure **subscription**, which is not
+The first time, it prints an address: open it in a browser on the same machine and sign in with the account that owns
+the Azure **subscription**, which is not
 necessarily the tenant's administrator. It then shows the subscription and what it will create, and asks before
 changing anything. Everything goes into one resource group, `acme-insurance`. At the end it prints both addresses and
 saves them in the `.env` files (`AZURE_DIRECTORY_URL`, `AZURE_SAMPLE_URL`).
 
 | Setting (environment) | Default | |
 |---|---|---|
+| `AZURE_TENANT` | Your account's own | ID of the tenant the subscription is in; needed if no subscription is found, or if you belong to several tenants |
 | `AZURE_SUBSCRIPTION` | The only one you have | Name or ID; needed if you have several |
 | `AZURE_LOCATION` | `eastus` | Region of a new resource group |
 | `AZURE_RESOURCE_GROUP` | `acme-insurance` | The script refuses a group it did not make |

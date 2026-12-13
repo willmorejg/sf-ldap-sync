@@ -107,7 +107,7 @@ Further documentation, including sequence diagrams of every flow, is in [docs/](
 cp .env.example .env          # set the passwords (the openldap container needs them in both modes);
                               # SF_ENABLED=false until Salesforce values are in
 
-# Once: prepare the tenant (creating one: docs/entra.md, step 1). It signs in with a device code, and writes the
+# Once: prepare the tenant (creating one: docs/entra.md, step 1). It signs in through your browser, and writes the
 # ENTRA_* values and secrets to .env. Try it with --dry-run first.
 entra/setup.sh acmeinsurance.onmicrosoft.com
 entra/setup.sh acmeinsurance.onmicrosoft.com --staff you+staff@example.com "Your Name"   # the first staff member
@@ -676,7 +676,6 @@ tenant; 16 unit tests and 72 Playwright tests of the Angular app.
   OpenLDAP, then retire OpenLDAP, phpLDAPadmin and the token service.
 - Run the Salesforce sync against a real org, with `DRY_RUN=true` first.
 - Replace the CSV feeds with real sources, such as the policy system for members (`camel-jt400` or `camel-sql` against IBM i).
-- Run `azure/deploy.sh` for the first time ([docs/azure.md](docs/azure.md)): so far it was only tested locally.
 - Only if OpenLDAP is kept after all: replace the placeholder OID arc `1.3.6.1.4.1.99999` with Acme Insurance's IANA
   Private Enterprise Number, and turn on TLS (`ldaps://` is supported by the backend; the server needs certificates).
 
