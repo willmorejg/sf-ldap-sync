@@ -26,7 +26,8 @@ mounts=(-v "$here:/work/sf-ldap-sync" -v entra-az-cli:/root/.azure)
 exec podman run --rm -it "${mounts[@]}" -e TENANT="$tenant" \
   -e SF_LDAP_SYNC_DIR=/work/sf-ldap-sync -e SAMPLE_DIR=/work/insure-ldap-sample \
   "$image" bash -c '
-    if ! az account show --query tenantId -o tsv 2>/dev/null | grep -q .; then
+    # A saved sign-in can have expired or been refused since: ask for a token, not just for the account.
+    if ! az account get-access-token --resource-type ms-graph --output none 2>/dev/null; then
       az login --tenant "$TENANT" --allow-no-subscriptions --use-device-code --output none
     fi
     python3 /work/sf-ldap-sync/entra/setup_tenant.py "$@"' setup "$@"

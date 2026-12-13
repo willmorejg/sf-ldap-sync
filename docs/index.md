@@ -10,6 +10,8 @@ the project until the move is finished; documents that apply only to OpenLDAP sa
 
 - [entra.md](entra.md): Microsoft Entra ID as the directory: preparing a tenant, how our data maps onto Entra, sign-in,
   queries, and what is left of the move.
+- [azure.md](azure.md): both apps on Azure Container Apps at the lowest cost: what it costs, what it cannot do, and how
+  to deploy and remove it.
 - [LDAP_Schema_Definition.md](LDAP_Schema_Definition.md): the directory definition: user types, what each type may
   hold, and how that is stored in Entra and in OpenLDAP. This is the requirements document the code follows.
 

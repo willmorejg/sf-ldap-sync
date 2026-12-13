@@ -46,7 +46,7 @@ The schema follows the earlier design: `acmeUser`, `acmeAccountAccess` (holding
 | phpLDAPadmin (in the openldap image) | 1.2.6.7 from Ubuntu, on nginx + php8.3-fpm, port 8090 on the host. Checked 2026-11-20: admin login, entry/feature/client views, schema list, tree |
 | Container images and compose | Two services, openldap and backend, under podman-compose 1.5. Live server migrated with `2026-11-21-consolidate-backend.sh`; the `auth-keys` and `directory-data` volumes carried over |
 | `frontend/` (InsureDirectory UI) | Angular 22: builds, 16 vitest tests, 72 Playwright tests with the API mocked (`npm run e2e`, CI: `frontend.yml`) and 5 against the live stack (`npm run e2e:live`, 2026-12-01). Checked at desktop and 390px. The query builder shows Results and Java code as tabs (Results first; a run switches back); it generates Java (`pages/query-code.ts`, UnboundID or JNDI); both outputs were compiled with `-Xlint:all` and run against the live directory on 2026-11-21 |
-| Documentation | `docs/`: index, Entra guide, directory definition, sequence diagrams, business PDFs; rewritten for Entra 2026-12-12; all diagrams render with Mermaid 11 |
+| Documentation | `docs/`: index, Entra guide, Azure guide, directory definition, sequence diagrams, business PDFs; rewritten for Entra 2026-12-12; all diagrams render with Mermaid 11 |
 
 ## Do first
 1. ~~Compile and run core tests~~ Done (2026-11-19): builds with JDK 25, 11 tests pass.
@@ -244,6 +244,15 @@ The schema follows the earlier design: `acmeUser`, `acmeAccountAccess` (holding
   InsureDirectory's Salesforce sync page (2026-12-12; `SyncRuns`, `/api/sync/salesforce`) starts a run in the
   background with the session's `run-sync` (`AuthFlow.permissions` adds it from the `sync` feature). UI paths must not
   start with `/sync`. `sync/migration` is the read-only report before the copy (step 5; Move to Entra page).
+- Azure Container Apps (2026-12-13; `docs/azure.md`; not yet run against Azure): `azure/deploy.sh` runs `deploy.py` in
+  the Azure CLI container, which deploys `main.bicep` (both apps, Entra only, 0 to 1 copies, no storage, no log
+  workspace: chosen for cost). `.github/workflows/image.yml` in each repo publishes the public image to ghcr.io from
+  `main`; `deploy.py` pins it by digest. Keep `maxReplicas: 1` (sessions are in memory) and
+  `SYNC_SCHEDULE_RUN_ON_STARTUP=false` (an app that starts for each visitor would sync each time). Neither app starts
+  with an empty required value: `SF_*` go along only when Salesforce is on, and the sample gets a placeholder
+  `SAMPLE_CLIENT_SECRET`. `entra/setup.sh` owns the redirect URIs: `tenant.json`'s plus the `AZURE_*_URL` from `.env`;
+  never add one by hand, the next run removes it. After changing `main.bicep`, compile it with `az bicep build` and run
+  both images with its settings.
 - Recreating only openldap under podman-compose fails while backend depends on it: remove
   backend, then openldap (`podman rm -f`), then `podman-compose up -d`. Volumes are kept.
 

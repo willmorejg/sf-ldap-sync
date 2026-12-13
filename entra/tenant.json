@@ -185,6 +185,10 @@
         "http://localhost:8080/auth/callback",
         "http://localhost:4200/auth/callback"
       ],
+      "deployed": {
+        "urlFrom": "AZURE_DIRECTORY_URL",
+        "callbackPath": "/auth/callback"
+      },
       "env": {
         "file": "sf-ldap-sync",
         "clientId": "ENTRA_DIRECTORY_CLIENT_ID",
@@ -196,6 +200,10 @@
       "redirectUris": [
         "http://localhost:8086/callback"
       ],
+      "deployed": {
+        "urlFrom": "AZURE_SAMPLE_URL",
+        "callbackPath": "/callback"
+      },
       "env": {
         "file": "insure-ldap-sample",
         "clientId": "ENTRA_SAMPLE_CLIENT_ID",

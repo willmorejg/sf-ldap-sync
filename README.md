@@ -61,6 +61,7 @@ Further documentation, including sequence diagrams of every flow, is in [docs/](
 ├── entra/
 │   ├── setup.sh, setup_tenant.py      prepares the Entra tenant and writes the ENTRA_* values to .env
 │   └── tenant.json                    app roles (features), extensions, app registrations, sign-in flow, claims
+├── azure/                             deploy.sh, deploy.py, main.bicep: both apps on Azure Container Apps
 ├── openldap/                          the former directory
 │   ├── Containerfile, entrypoint.sh   first start builds cn=config + tree from ldif/
 │   ├── smoke-test.sh                  checks the overlays/ACLs the sync relies on
@@ -126,6 +127,12 @@ no code can reach those people, and the internal and other samples name clients 
 `run-sync`). Keep `DRY_RUN=true` for the first run: it logs the writes instead of making them. When the report looks
 right, set `DRY_RUN=false` and recreate `backend`. The HTTP trigger, `/sync/salesforce`, then wants Entra's access token
 with the `sync.run-sync` role.
+
+### On Azure
+
+`azure/deploy.sh` puts the backend and the sample member portal on Azure Container Apps, with Entra as the directory. For
+occasional use that costs about $0 a month, because the apps stop when nobody uses them. What to prepare, and what
+does not work that way (the nightly sync, the CSV folder, a lasting audit log): [docs/azure.md](docs/azure.md).
 
 ### On OpenLDAP
 
@@ -669,7 +676,7 @@ tenant; 16 unit tests and 72 Playwright tests of the Angular app.
   OpenLDAP, then retire OpenLDAP, phpLDAPadmin and the token service.
 - Run the Salesforce sync against a real org, with `DRY_RUN=true` first.
 - Replace the CSV feeds with real sources, such as the policy system for members (`camel-jt400` or `camel-sql` against IBM i).
-- Put the backend behind HTTPS, and add its public redirect URI to `entra/tenant.json`.
+- Run `azure/deploy.sh` for the first time ([docs/azure.md](docs/azure.md)): so far it was only tested locally.
 - Only if OpenLDAP is kept after all: replace the placeholder OID arc `1.3.6.1.4.1.99999` with Acme Insurance's IANA
   Private Enterprise Number, and turn on TLS (`ldaps://` is supported by the backend; the server needs certificates).
 
