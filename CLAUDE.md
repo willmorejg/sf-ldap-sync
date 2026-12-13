@@ -244,7 +244,9 @@ The schema follows the earlier design: `acmeUser`, `acmeAccountAccess` (holding
   InsureDirectory's Salesforce sync page (2026-12-12; `SyncRuns`, `/api/sync/salesforce`) starts a run in the
   background with the session's `run-sync` (`AuthFlow.permissions` adds it from the `sync` feature). UI paths must not
   start with `/sync`. `sync/migration` is the read-only report before the copy (step 5; Move to Entra page).
-- Azure Container Apps (2026-12-13; `docs/azure.md`; not yet run against Azure): `azure/deploy.sh` runs `deploy.py` in
+- `entra/az-sign-in.sh` signs the Azure CLI in for both scripts, through the host's browser (`--network host`). Never go
+  back to `--use-device-code`: security defaults block it (AADSTS530035, 2026-12-13), and they must stay on.
+- Azure Container Apps (deployed 2026-12-13; `docs/azure.md`): `azure/deploy.sh` runs `deploy.py` in
   the Azure CLI container, which deploys `main.bicep` (both apps, Entra only, 0 to 1 copies, no storage, no log
   workspace: chosen for cost). `.github/workflows/image.yml` in each repo publishes the public image to ghcr.io from
   `main`; `deploy.py` pins it by digest. Keep `maxReplicas: 1` (sessions are in memory) and

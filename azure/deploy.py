@@ -81,8 +81,11 @@ def choose_subscription():
         az("account", "set", "--subscription", SUBSCRIPTION)
     else:
         usable = [s for s in az("account", "list") if s.get("state") == "Enabled"]
+        if not usable:
+            sys.exit("stopped: the account signed in has no Azure subscription here. Set AZURE_TENANT to the ID of the "
+                     "tenant the subscription is in, and sign in with the account that owns it.")
         if len(usable) != 1:
-            names = ", ".join(s["name"] for s in usable) or "none"
+            names = ", ".join(s["name"] for s in usable)
             sys.exit(f"stopped: set AZURE_SUBSCRIPTION to the subscription to use (found: {names})")
         az("account", "set", "--subscription", usable[0]["id"])
     return az("account", "show")["name"]

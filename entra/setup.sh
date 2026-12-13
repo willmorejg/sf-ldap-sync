@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Prepares a Microsoft Entra tenant for DIRECTORY=entra (docs/entra.md), from entra/tenant.json, using the Azure CLI
-# in a container: nothing to install on the host. Sign-in uses a device code: open the address it prints, enter the
-# code, and sign in as an administrator of the tenant. The sign-in is kept in the podman volume entra-az-cli, so
-# re-runs do not ask again (podman volume rm entra-az-cli forgets it).
+# in a container: nothing to install on the host. To sign in, open the address it prints in a browser on this machine,
+# as an administrator of the tenant. The sign-in is kept in the podman volume entra-az-cli, so re-runs do not ask again
+# while it works (podman volume rm entra-az-cli forgets it).
 #
 #   entra/setup.sh <tenant>             create or update; <tenant> is the tenant ID or a domain such as
 #                                       acmeinsurance.onmicrosoft.com (or set ENTRA_TENANT)
@@ -23,11 +23,9 @@ image=${AZ_CLI_IMAGE:-mcr.microsoft.com/azure-cli:latest}
 mounts=(-v "$here:/work/sf-ldap-sync" -v entra-az-cli:/root/.azure)
 [ -d "$sample" ] && mounts+=(-v "$(cd "$sample" && pwd):/work/insure-ldap-sample")
 
-exec podman run --rm -it "${mounts[@]}" -e TENANT="$tenant" \
+exec podman run --rm -it --network host "${mounts[@]}" -e TENANT="$tenant" \
   -e SF_LDAP_SYNC_DIR=/work/sf-ldap-sync -e SAMPLE_DIR=/work/insure-ldap-sample \
   "$image" bash -c '
-    # A saved sign-in can have expired or been refused since: ask for a token, not just for the account.
-    if ! az account get-access-token --resource-type ms-graph --output none 2>/dev/null; then
-      az login --tenant "$TENANT" --allow-no-subscriptions --use-device-code --output none
-    fi
+    set -e
+    bash /work/sf-ldap-sync/entra/az-sign-in.sh --tenant "$TENANT" --allow-no-subscriptions
     python3 /work/sf-ldap-sync/entra/setup_tenant.py "$@"' setup "$@"
