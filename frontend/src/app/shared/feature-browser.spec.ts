@@ -1,4 +1,4 @@
-import { FeatureRow, filterFeatures } from './feature-browser';
+import { FeatureRow, chosenValues, filterFeatures, keyOf, valueOf } from './feature-browser';
 
 const ROWS: FeatureRow[] = [
   { value: 'f1', name: 'directory', displayName: 'InsureDirectory', description: 'Directory maintenance app',
@@ -31,5 +31,26 @@ describe('filterFeatures', () => {
 
   it('finds nothing when nothing matches', () => {
     expect(filterFeatures(ROWS, 'billing')).toEqual([]);
+  });
+});
+
+describe('the values the field holds', () => {
+  const summary = { id: 'feature:claims', dn: 'claims', rdn: 'claims', cn: 'claims', displayName: null, mail: null,
+    description: null, managedBy: null, locked: false, deactivated: false, underwritingCompany: null };
+
+  it('are IDs with Entra and DNs with OpenLDAP', () => {
+    expect(valueOf(summary, true)).toBe('feature:claims');
+    expect(valueOf({ ...summary, id: 'Y249Y2xhaW1z', dn: 'cn=claims,ou=features,dc=x' }, false))
+      .toBe('cn=claims,ou=features,dc=x');
+  });
+
+  it('keep held values as written and in place, add new ones once, and ignore case', () => {
+    const before = ['CN=A,ou=f', 'unlisted'];
+    const chosen = new Set(['cn=a,ou=f', 'unlisted', 'f1', 'p1'].map(keyOf));
+    expect(chosenValues(before, chosen, ROWS)).toEqual(['CN=A,ou=f', 'unlisted', 'f1', 'p1']);
+  });
+
+  it('drop what is no longer chosen', () => {
+    expect(chosenValues(['f1', 'f2'], new Set(['f2']), ROWS)).toEqual(['f2']);
   });
 });

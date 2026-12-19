@@ -167,7 +167,8 @@ export class MockApi {
     // Hand-made, so every field can be changed: one permission of the directory feature.
     this.add('internal', `uid=tlee,ou=internal,${people}`, {
       givenName: ['Toni'], sn: ['Lee'], cn: ['Toni Lee'],
-      acmeFeatureDN: [`cn=run-queries,cn=directory,${features}`],
+      // Written in other capitals than the feature's own DN: the browser must still see it as held.
+      acmeFeatureDN: [`CN=run-queries,cn=directory,${features}`],
     });
     this.add('member', `uid=m100001,ou=members,${people}`, {
       sn: ['Member'], cn: ['First Member'], acmePolicyNumber: ['P-1001', 'P-1002'],
@@ -193,12 +194,19 @@ export class MockApi {
   private summary(e: StoredEntry): EntrySummary {
     const a = e.attributes;
     const uwDn = a['acmeUnderwritingCompanyDN']?.[0];
+    // Entra lists features and permissions with their path as dn; the field holds their id.
+    const entraRole = this.me.directory === 'entra' && ['feature', 'permission'].includes(e.kind);
     return {
-      id: id(e.dn), dn: e.dn, rdn: rdnValue(e.dn), cn: a['cn']?.[0] ?? null,
+      id: id(e.dn), dn: entraRole ? this.path(e) : e.dn, rdn: rdnValue(e.dn), cn: a['cn']?.[0] ?? null,
       displayName: a['displayName']?.[0] ?? null, mail: a['mail']?.[0] ?? null,
       description: a['description']?.[0] ?? null, managedBy: e.managedBy, locked: e.locked,
       deactivated: e.deactivated !== null, underwritingCompany: uwDn ? rdnValue(uwDn) : null,
     };
+  }
+
+  private path(e: StoredEntry): string {
+    const parent = e.parentDn ? this.entries.get(e.parentDn.toLowerCase()) : undefined;
+    return parent && parent.kind === 'feature' ? `${rdnValue(parent.dn)}/${rdnValue(e.dn)}` : rdnValue(e.dn);
   }
 
   private view(e: StoredEntry): Entry {

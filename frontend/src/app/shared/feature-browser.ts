@@ -1,6 +1,7 @@
 import { Component, ElementRef, computed, inject, input, output, signal, viewChild } from '@angular/core';
 import { forkJoin, map, of, switchMap } from 'rxjs';
 import { Api, EntrySummary } from '../core/api';
+import { Session } from '../core/session';
 
 /** A feature with its permissions, as the window shows them. */
 export interface FeatureRow {
@@ -51,7 +52,7 @@ export interface FeatureChoice {
             @for (f of shown(); track f.value) {
               <li>
                 <label class="feature-row">
-                  <input type="checkbox" [checked]="chosen().has(f.value)" (change)="toggleFeature(f)">
+                  <input type="checkbox" [checked]="has(f.value)" (change)="toggleFeature(f)">
                   <span>
                     <strong>{{ f.name }}</strong>
                     @if (f.displayName && f.displayName !== f.name) {<span class="muted"> · {{ f.displayName }}</span>}
@@ -63,8 +64,8 @@ export interface FeatureChoice {
                     @for (p of f.permissions; track p.value) {
                       <li>
                         <label class="feature-row">
-                          <input type="checkbox" [disabled]="chosen().has(f.value)"
-                                 [checked]="chosen().has(f.value) || chosen().has(p.value)"
+                          <input type="checkbox" [disabled]="has(f.value)"
+                                 [checked]="has(f.value) || has(p.value)"
                                  (change)="togglePermission(p)">
                           <span>
                             {{ p.name }}
@@ -72,7 +73,7 @@ export interface FeatureChoice {
                               <span class="muted"> · {{ p.displayName }}</span>
                             }
                             @if (p.description) {<span class="desc">{{ p.description }}</span>}
-                            @if (chosen().has(f.value)) {<span class="desc">Included in the feature</span>}
+                            @if (has(f.value)) {<span class="desc">Included in the feature</span>}
                           </span>
                         </label>
                       </li>
@@ -94,6 +95,7 @@ export interface FeatureChoice {
 })
 export class FeatureBrowser {
   private readonly api = inject(Api);
+  private readonly session = inject(Session);
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
   private readonly filterBox = viewChild.required<ElementRef<HTMLInputElement>>('filterBox');
 
@@ -105,17 +107,19 @@ export class FeatureBrowser {
   protected readonly loading = signal(false);
   protected readonly failed = signal<string | null>(null);
   protected readonly filter = signal('');
+  /** The chosen grants, by key: see keyOf. */
   protected readonly chosen = signal<Set<string>>(new Set());
 
   protected readonly shown = computed(() => filterFeatures(this.rows(), this.filter()));
   protected readonly chosenCount = computed(() => {
-    const known = new Set(this.rows().flatMap((f) => [f.value, ...f.permissions.map((p) => p.value)]));
-    return [...this.chosen()].filter((v) => known.has(v)).length;
+    const known = new Set(this.rows().flatMap((f) => [f.value, ...f.permissions.map((p) => p.value)]).map(keyOf));
+    return [...this.chosen()].filter((k) => known.has(k)).length;
   });
 
   /** Opens the window with the field's current values, reading the features each time (they can change). */
   open(): void {
-    this.chosen.set(new Set(this.values()));
+    this.chosen.set(new Set(this.values().map(keyOf)));
+    const entra = this.session.entra();
     this.filter.set('');
     this.failed.set(null);
     this.loading.set(true);
@@ -124,7 +128,7 @@ export class FeatureBrowser {
     this.api.list('feature').pipe(
       switchMap((features) => (features.items.length
         ? forkJoin(features.items.map((f) => this.api.list('permission', undefined, f.id).pipe(
-          map((perms) => toRow(f, perms.items)))))
+          map((perms) => toRow(f, perms.items, entra)))))
         : of([] as FeatureRow[]))),
     ).subscribe({
       next: (rows) => {
@@ -138,22 +142,26 @@ export class FeatureBrowser {
     });
   }
 
+  protected has(value: string): boolean {
+    return this.chosen().has(keyOf(value));
+  }
+
   protected toggleFeature(f: FeatureRow): void {
     const next = new Set(this.chosen());
-    if (next.has(f.value)) {
-      next.delete(f.value);
+    if (next.has(keyOf(f.value))) {
+      next.delete(keyOf(f.value));
     } else {
-      next.add(f.value);
+      next.add(keyOf(f.value));
       // The feature grants them all: separate grants of its permissions would only be clutter.
-      f.permissions.forEach((p) => next.delete(p.value));
+      f.permissions.forEach((p) => next.delete(keyOf(p.value)));
     }
     this.chosen.set(next);
   }
 
   protected togglePermission(p: PermissionRow): void {
     const next = new Set(this.chosen());
-    if (next.has(p.value)) next.delete(p.value);
-    else next.add(p.value);
+    if (next.has(keyOf(p.value))) next.delete(keyOf(p.value));
+    else next.add(keyOf(p.value));
     this.chosen.set(next);
   }
 
@@ -163,11 +171,7 @@ export class FeatureBrowser {
       labels[f.value] = f.name;
       f.permissions.forEach((p) => (labels[p.value] = `${f.name} / ${p.name}`));
     }
-    // Values the window does not list (none expected) are kept as they were, in their place.
-    const before = this.values();
-    const kept = before.filter((v) => this.chosen().has(v));
-    const added = [...this.chosen()].filter((v) => !before.includes(v));
-    this.applied.emit({ values: [...kept, ...added], labels });
+    this.applied.emit({ values: chosenValues(this.values(), this.chosen(), this.rows()), labels });
     this.close();
   }
 
@@ -181,15 +185,41 @@ export class FeatureBrowser {
   }
 }
 
-/** The value a picker stores for a listed entry: the DN with OpenLDAP, the feature or role ID with Entra. */
-function valueOf(e: EntrySummary): string {
-  return e.dn || e.id;
+/**
+ * The value the Features field holds for a listed feature or permission, as the type-ahead stores it: the DN with
+ * OpenLDAP, the ID with Entra (feature:name, or the app role's ID). An Entra listing's dn is only a label.
+ */
+export function valueOf(e: EntrySummary, entra: boolean): string {
+  return entra ? e.id : e.dn;
 }
 
-function toRow(f: EntrySummary, perms: EntrySummary[]): FeatureRow {
+/** Values compared as the directory compares them: DNs and Entra IDs ignore case. */
+export function keyOf(value: string): string {
+  return value.toLowerCase();
+}
+
+/**
+ * The field's values after Apply: held values still chosen stay as written and in their place (also any the window
+ * does not list), then the newly chosen ones. A value never appears twice.
+ */
+export function chosenValues(before: string[], chosen: Set<string>, rows: FeatureRow[]): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  const listed = rows.flatMap((f) => [f.value, ...f.permissions.map((p) => p.value)]);
+  for (const v of [...before, ...listed]) {
+    const k = keyOf(v);
+    if (chosen.has(k) && !seen.has(k)) {
+      seen.add(k);
+      out.push(v);
+    }
+  }
+  return out;
+}
+
+function toRow(f: EntrySummary, perms: EntrySummary[], entra: boolean): FeatureRow {
   return {
-    value: valueOf(f), name: f.rdn, displayName: f.displayName, description: f.description,
-    permissions: perms.map((p) => ({ value: valueOf(p), name: p.rdn, displayName: p.displayName,
+    value: valueOf(f, entra), name: f.rdn, displayName: f.displayName, description: f.description,
+    permissions: perms.map((p) => ({ value: valueOf(p, entra), name: p.rdn, displayName: p.displayName,
       description: p.description })),
   };
 }
