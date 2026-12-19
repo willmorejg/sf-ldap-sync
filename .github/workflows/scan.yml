@@ -34,8 +34,10 @@ jobs:
         working-directory: backend
         run: ./gradlew build --info
       - name: Analyze
-        if: ${{ secrets.SONAR_TOKEN != '' }}
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
         working-directory: backend
-        run: ./gradlew sonar --info
+        run: |
+          if [ -n "$SONAR_TOKEN" ]; then
+            ./gradlew sonar --info
+          fi
