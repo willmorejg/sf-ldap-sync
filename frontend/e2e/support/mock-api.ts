@@ -136,9 +136,12 @@ export class MockApi {
     this.add('underwritingCompany', `cn=acme-life,ou=underwritingCompanies,${BASE}`,
       { displayName: ['Acme Life Insurance Company'] });
 
-    this.add('feature', `cn=directory,${features}`, { displayName: ['InsureDirectory'] });
+    this.add('feature', `cn=directory,${features}`,
+      { displayName: ['InsureDirectory'], description: ['Directory maintenance app'] });
     for (const p of FULL_ACCESS) this.add('permission', `cn=${p},cn=directory,${features}`, {});
-    this.add('feature', `cn=quoting,${features}`, { displayName: ['Quoting'] });
+    this.add('feature', `cn=quoting,${features}`, { displayName: ['Quoting'], description: ['Rating and quotes'] });
+    this.add('permission', `cn=read-quotes,cn=quoting,${features}`,
+      { displayName: ['Read quotes'], description: ['See premiums on saved quotes'] });
 
     this.add('agency', `cn=A100,${agencies}`, { displayName: ['Northwind Brokers'], acmeSalesforceId: ['001A100'] },
       { managedBy: 'salesforce' });
@@ -161,6 +164,11 @@ export class MockApi {
     this.add('internal', `uid=kbrown,ou=internal,${people}`, {
       givenName: ['Kim'], sn: ['Brown'], cn: ['Kim Brown'], mail: ['kbrown@acmeinsurance.example'],
     }, { managedBy: 'csv' });
+    // Hand-made, so every field can be changed: one permission of the directory feature.
+    this.add('internal', `uid=tlee,ou=internal,${people}`, {
+      givenName: ['Toni'], sn: ['Lee'], cn: ['Toni Lee'],
+      acmeFeatureDN: [`cn=run-queries,cn=directory,${features}`],
+    });
     this.add('member', `uid=m100001,ou=members,${people}`, {
       sn: ['Member'], cn: ['First Member'], acmePolicyNumber: ['P-1001', 'P-1002'],
     }, { managedBy: 'csv' });

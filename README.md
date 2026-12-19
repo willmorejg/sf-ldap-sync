@@ -224,7 +224,9 @@ same on both, apart from the query builder and passwords. Pages:
   exclusive, ISO-8601 instants).
 
 Forms are built from the field list of each kind of entry (`backend/.../directory/model/Kinds.java`). Links to other
-entries (account and feature grants, an agreement's underwriting company) are picked by name, not typed.
+entries (account and feature grants, an agreement's underwriting company) are picked by name, not typed. For
+features, **Browse features…** also lists every feature with its permissions and descriptions, with a filter: tick the
+ones to grant and press Apply, then Save changes. A ticked feature covers its permissions, so their separate grants go.
 
 **Sign-in on Entra.** Users sign in on Entra's page with a one-time code sent to their email address. The API is the
 confidential client insure-directory (OpenID Connect code flow + PKCE); it redeems the code at Entra, verifies Entra's
@@ -615,7 +617,7 @@ token service) and Camel REST (InsureDirectory, the sync trigger) are logged ali
   or local email addresses.
 
 **Automated:** 216 backend tests, on an in-memory LDAP directory and on a fake Microsoft Graph, so no build needs a
-tenant; 16 unit tests and 72 Playwright tests of the Angular app.
+tenant; 20 unit tests and 75 Playwright tests of the Angular app.
 
 **On OpenLDAP**, and parts both share (counts are of the date given):
 
