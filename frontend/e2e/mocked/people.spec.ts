@@ -257,6 +257,22 @@ test.describe('browsing features', () => {
       [`cn=directory,${FEATURES}`, `cn=quoting,${FEATURES}`]);
   });
 
+  test('does not add a held feature twice', async ({ page, api }) => {
+    await page.goto(`/entry/internal/${id(TLEE)}`);
+    await page.getByRole('button', { name: 'Browse features…' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Features' });
+    // Held in other capitals; unticking and ticking it again must not make a second copy.
+    const runQueries = dialog.getByRole('checkbox', { name: /^run-queries/ });
+    await runQueries.uncheck();
+    await runQueries.check();
+    await dialog.getByRole('button', { name: 'Apply' }).click();
+    await expect(page.locator('.chip')).toHaveCount(1);
+    // The value is the one held, as written, so there is nothing to save.
+    await expect(page.getByRole('button', { name: 'Save changes' })).toBeDisabled();
+    expect(api.seen('PUT', `/api/entries/internal/${id(TLEE)}`)).toHaveLength(0);
+    expect(api.entry(TLEE).attributes['acmeFeatureDN']).toEqual([`CN=run-queries,cn=directory,${FEATURES}`]);
+  });
+
   test('changes nothing when cancelled', async ({ page, api }) => {
     await page.goto(`/entry/internal/${id(TLEE)}`);
     await page.getByRole('button', { name: 'Browse features…' }).click();
@@ -275,6 +291,24 @@ test.describe('browsing features', () => {
     await expect(dialog).toBeHidden();
     await expect(page.locator('.chip', { hasText: /quoting/ })).toHaveCount(0);
     expect(api.seen('PUT', `/api/entries/internal/${id(TLEE)}`)).toHaveLength(0);
+  });
+
+  test('on Entra, holds features by ID: what is held is ticked, and nothing is added twice', async ({ page, api }) => {
+    api.me = { ...api.me, directory: 'entra', passwords: false };
+    const directory = id(`cn=directory,${FEATURES}`);
+    api.entry(TLEE).attributes['acmeFeatureDN'] = [directory];
+    await page.goto(`/entry/internal/${id(TLEE)}`);
+    await page.getByRole('button', { name: 'Browse features…' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Features' });
+    await expect(dialog.getByRole('checkbox', { name: /^directory/ })).toBeChecked();
+    await expect(dialog.getByRole('checkbox', { name: /^run-queries/ })).toBeDisabled();
+    await expect(dialog.getByRole('status')).toHaveText('1 selected');
+    await dialog.getByRole('checkbox', { name: /^read-quotes/ }).check();
+    await dialog.getByRole('button', { name: 'Apply' }).click();
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    await expect(page.locator('p.alert.ok')).toHaveText('Saved.');
+    expect(api.entry(TLEE).attributes['acmeFeatureDN']).toEqual(
+      [directory, id(`cn=read-quotes,cn=quoting,${FEATURES}`)]);
   });
 
   test('is not offered where features cannot be changed', async ({ page }) => {

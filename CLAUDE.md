@@ -45,7 +45,7 @@ The schema follows the earlier design: `acmeUser`, `acmeAccountAccess` (holding
 | token service | Run end to end against real slapd 2.6.10 on 2026-11-19: reset forces a password change on the login page, claims correct, lockout blocks sign-in and refresh. OpenAPI at `/q/openapi` from annotations |
 | phpLDAPadmin (in the openldap image) | 1.2.6.7 from Ubuntu, on nginx + php8.3-fpm, port 8090 on the host. Checked 2026-11-20: admin login, entry/feature/client views, schema list, tree |
 | Container images and compose | Two services, openldap and backend, under podman-compose 1.5. Live server migrated with `2026-11-21-consolidate-backend.sh`; the `auth-keys` and `directory-data` volumes carried over |
-| `frontend/` (InsureDirectory UI) | Angular 22: builds, 20 vitest tests, 75 Playwright tests with the API mocked (`npm run e2e`, CI: `frontend.yml`) and 5 against the live stack (`npm run e2e:live`, 2026-12-01). Checked at desktop and 390px. The query builder shows Results and Java code as tabs (Results first; a run switches back); it generates Java (`pages/query-code.ts`, UnboundID or JNDI); both outputs were compiled with `-Xlint:all` and run against the live directory on 2026-11-21 |
+| `frontend/` (InsureDirectory UI) | Angular 22: builds, 23 vitest tests, 77 Playwright tests with the API mocked (`npm run e2e`, CI: `frontend.yml`) and 5 against the live stack (`npm run e2e:live`, 2026-12-01). Checked at desktop and 390px. The query builder shows Results and Java code as tabs (Results first; a run switches back); it generates Java (`pages/query-code.ts`, UnboundID or JNDI); both outputs were compiled with `-Xlint:all` and run against the live directory on 2026-11-21 |
 | Documentation | `docs/`: index, Entra guide, Azure guide, directory definition, sequence diagrams, business PDFs; rewritten for Entra 2026-12-12; all diagrams render with Mermaid 11 |
 
 ## Do first
@@ -257,7 +257,9 @@ The schema follows the earlier design: `acmeUser`, `acmeAccountAccess` (holding
   both images with its settings.
 - **Browse features…** (2026-12-19, `shared/feature-browser.ts`, shown by `DnPicker` when its kinds include `feature`):
   a native `<dialog>` that lists features (`/api/entries/feature`) and each one's permissions (`?parent=` its id). The
-  value it stores is the summary's `dn`, or its `id` when `dn` is null (Entra's features and roles), as the lookup does.
+  value it stores is what the type-ahead stores: the summary's `dn` with OpenLDAP, its `id` with Entra (an Entra
+  listing's `dn` is only the path label, so using it left held features unticked and added them twice; fixed
+  2026-12-19). Values are compared ignoring case, and Apply never adds a value twice (`chosenValues`).
   Entra has no description for a feature that has permissions; its roles have one each.
 - Recreating only openldap under podman-compose fails while backend depends on it: remove
   backend, then openldap (`podman rm -f`), then `podman-compose up -d`. Volumes are kept.

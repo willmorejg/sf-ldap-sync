@@ -617,7 +617,7 @@ token service) and Camel REST (InsureDirectory, the sync trigger) are logged ali
   or local email addresses.
 
 **Automated:** 216 backend tests, on an in-memory LDAP directory and on a fake Microsoft Graph, so no build needs a
-tenant; 20 unit tests and 75 Playwright tests of the Angular app.
+tenant; 23 unit tests and 77 Playwright tests of the Angular app.
 
 **On OpenLDAP**, and parts both share (counts are of the date given):
 
