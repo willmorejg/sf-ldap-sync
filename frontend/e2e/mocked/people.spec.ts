@@ -5,6 +5,8 @@ import { expect, test } from '../support/test';
 const JSMITH = `uid=jsmith,ou=agents,ou=people,${BASE}`;
 const PDOE = `uid=pdoe,ou=agents,ou=people,${BASE}`;
 const GONE = `uid=gone,ou=agents,ou=people,${BASE}`;
+const TLEE = `uid=tlee,ou=internal,ou=people,${BASE}`;
+const FEATURES = `ou=features,${BASE}`;
 
 test.describe('lists of people', () => {
   test('shows each person with their source and status', async ({ page }) => {
@@ -209,5 +211,75 @@ test.describe('people', () => {
     await expect(page.getByLabel(/Email/)).toBeDisabled();
     await expect(page.getByRole('button', { name: 'Save changes' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: /Unlock|Lock|Reset password|Delete/ })).toHaveCount(0);
+  });
+});
+
+test.describe('browsing features', () => {
+  test('lists every feature with its description, filters, and grants the chosen ones', async ({ page, api }) => {
+    await page.goto(`/entry/internal/${id(TLEE)}`);
+    await page.getByRole('button', { name: 'Browse features…' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Features' });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole('searchbox', { name: 'Filter features' })).toBeFocused();
+    await expect(dialog.getByText('Directory maintenance app')).toBeVisible();
+    await expect(dialog.getByText('See premiums on saved quotes')).toBeVisible();
+    // The held permission is ticked; the features are not.
+    await expect(dialog.getByRole('checkbox', { name: /^run-queries/ })).toBeChecked();
+    await expect(dialog.getByRole('checkbox', { name: /^directory/ })).not.toBeChecked();
+    await expect(dialog.getByRole('status')).toHaveText('1 selected');
+
+    // The filter looks at descriptions too, and shows a matching permission with its feature.
+    const filter = dialog.getByRole('searchbox', { name: 'Filter features' });
+    await filter.fill('premiums');
+    await expect(dialog.getByRole('checkbox')).toHaveCount(2);
+    await expect(dialog.getByRole('checkbox', { name: /^quoting/ })).toBeVisible();
+    await expect(dialog.getByRole('checkbox', { name: /^read-quotes/ })).toBeVisible();
+    await filter.fill('nothing like this');
+    await expect(dialog.getByText('No feature matches the filter.')).toBeVisible();
+    await filter.fill('');
+
+    // Granting a feature covers its permissions, so the separate grant goes.
+    await dialog.getByRole('checkbox', { name: /^directory/ }).check();
+    const runQueries = dialog.getByRole('checkbox', { name: /^run-queries/ });
+    await expect(runQueries).toBeChecked();
+    await expect(runQueries).toBeDisabled();
+    await expect(dialog.getByRole('status')).toHaveText('1 selected');
+    await dialog.getByRole('checkbox', { name: /^quoting/ }).check();
+    await dialog.getByRole('button', { name: 'Apply' }).click();
+    await expect(dialog).toBeHidden();
+
+    await expect(page.locator('.chip', { hasText: /^directory/ })).toBeVisible();
+    await expect(page.locator('.chip', { hasText: /^quoting/ })).toBeVisible();
+    await expect(page.locator('.chip', { hasText: 'run-queries' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    await expect(page.locator('p.alert.ok')).toHaveText('Saved.');
+    expect(api.entry(TLEE).attributes['acmeFeatureDN']).toEqual(
+      [`cn=directory,${FEATURES}`, `cn=quoting,${FEATURES}`]);
+  });
+
+  test('changes nothing when cancelled', async ({ page, api }) => {
+    await page.goto(`/entry/internal/${id(TLEE)}`);
+    await page.getByRole('button', { name: 'Browse features…' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Features' });
+    await dialog.getByRole('checkbox', { name: /^quoting/ }).check();
+    await dialog.getByRole('checkbox', { name: /^run-queries/ }).uncheck();
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.locator('.chip', { hasText: /quoting/ })).toHaveCount(0);
+    await expect(page.locator('.chip', { hasText: 'run-queries' })).toBeVisible();
+
+    // Escape closes it the same way.
+    await page.getByRole('button', { name: 'Browse features…' }).click();
+    await dialog.getByRole('checkbox', { name: /^quoting/ }).check();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(page.locator('.chip', { hasText: /quoting/ })).toHaveCount(0);
+    expect(api.seen('PUT', `/api/entries/internal/${id(TLEE)}`)).toHaveLength(0);
+  });
+
+  test('is not offered where features cannot be changed', async ({ page }) => {
+    await page.goto(`/entry/internal/${id(`uid=kbrown,ou=internal,ou=people,${BASE}`)}`);
+    await expect(page.getByLabel('Features')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Browse features…' })).toHaveCount(0);
   });
 });
